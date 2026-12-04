@@ -3,7 +3,6 @@ import { BookOpen, ArrowRight, Sparkles, FileText } from "lucide-react";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
 import { Book } from "@/hooks/useCatalog";
-import { formatPrice } from "@/lib/format";
 import { hasOriginalPdf } from "@/lib/originalPdfRegistry";
 
 interface BookCardProps {
@@ -67,11 +66,11 @@ export const BookCardContent = ({ book, href, badge, reason, similarity, progres
       {reason && <p className="text-[11px] text-muted-foreground font-light mb-4">{reason}</p>}
       <div className="flex items-center justify-between">
         <div>
-          <span className="text-xl font-light text-foreground">{formatPrice(book.price_cents, book.currency)}</span>
-          <span className="text-muted-foreground text-xs font-light"> /acesso</span>
+          <span className="text-xl font-light text-foreground">100% Grátis</span>
+          <span className="text-muted-foreground text-xs font-light"> · leitura gratuita</span>
         </div>
         <Button variant="ghost" size="sm" className="text-primary hover:text-primary/80 text-xs font-light">
-          Ver detalhes
+          Ler agora
           <ArrowRight className="ml-1 h-3 w-3" />
         </Button>
       </div>

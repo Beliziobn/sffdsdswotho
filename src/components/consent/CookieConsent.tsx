@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import { Cookie } from "lucide-react";
@@ -12,14 +12,65 @@ const isSearchBot = (): boolean => {
   return /Googlebot|bingbot|BingPreview|msnbot|AdIdxBot|OAI-SearchBot|ChatGPT-User|GPTBot|ClaudeBot|PerplexityBot|Baiduspider|DuckDuckBot|YandexBot|Sogou|Slurp|ia_archiver/i.test(ua);
 };
 
+const isGoogleCmpPresent = (): boolean => {
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  const win = window as unknown as {
+    googlefc?: unknown;
+    __tcfapi?: unknown;
+  };
+  if (typeof win.__tcfapi === "function" || Boolean(win.googlefc)) {
+    return true;
+  }
+  return Boolean(
+    document.querySelector(
+      ".fc-consent-root, .fc-dialog-container, [data-fc-consent-root], iframe[src*='fundingchoicesmessages.google.com']"
+    )
+  );
+};
+
 const CookieConsent = () => {
   const { decided, save } = useCookieConsent();
   const [showSettings, setShowSettings] = useState(false);
   const [analytics, setAnalytics] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const [googleCmpActive, setGoogleCmpActive] = useState<boolean>(() => isGoogleCmpPresent());
+  const [readyToShow, setReadyToShow] = useState(false);
 
-  // Never render modal overlays for search engine crawlers
-  if (isSearchBot()) return null;
+  useEffect(() => {
+    if (decided || isSearchBot()) return;
+
+    if (isGoogleCmpPresent()) {
+      setGoogleCmpActive(true);
+      return;
+    }
+
+    // Give Google AdSense CMP (Funding Choices / __tcfapi) time to mount first so banners never stack
+    const delayTimer = window.setTimeout(() => {
+      if (isGoogleCmpPresent()) {
+        setGoogleCmpActive(true);
+      } else {
+        setReadyToShow(true);
+      }
+    }, 1800);
+
+    const observer = new MutationObserver(() => {
+      if (isGoogleCmpPresent()) {
+        setGoogleCmpActive(true);
+      }
+    });
+
+    if (document.body) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+
+    return () => {
+      window.clearTimeout(delayTimer);
+      observer.disconnect();
+    };
+  }, [decided]);
+
+  // Never render modal overlays for search engine crawlers or when Google AdSense CMP is active
+  if (isSearchBot() || googleCmpActive || !readyToShow) return null;
 
   return (
     <AnimatePresence>

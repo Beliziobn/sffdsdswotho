@@ -109,7 +109,7 @@ export async function handleGeoLocateRequest(req, res) {
     const overrideCountry = (urlObj.searchParams.get('country') || '').trim().toUpperCase();
     const userAgent = getHeader(req, 'user-agent');
     const isCrawler =
-      /googlebot|google-inspectiontool|storebot-google|adsbot-google|apis-google|mediapartners-google|googleother|bingbot|bingpreview|msnbot|adidxbot|duckduckbot|baiduspider|yandexbot|slurp|applebot|facebookexternalhit|twitterbot|linkedinbot|oai-searchbot|chatgpt-user|gptbot|claudebot|perplexitybot|lighthouse/i.test(
+      /googlebot|google-inspectiontool|storebot-google|googleother|bingbot|bingpreview|msnbot|adidxbot|duckduckbot|baiduspider|yandexbot|slurp|applebot|facebookexternalhit|twitterbot|linkedinbot|oai-searchbot|chatgpt-user|gptbot|claudebot|perplexitybot|lighthouse/i.test(
         userAgent
       );
 

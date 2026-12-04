@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { motion, useScroll, useSpring } from "framer-motion";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -33,8 +33,6 @@ const NewsArticle = () => {
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 100, damping: 30, restDelta: 0.001 });
 
-  const [liveContent, setLiveContent] = useState<string | null>(null);
-  const [liveCover, setLiveCover] = useState<string | null>(null);
   const [translatedData, setTranslatedData] = useState<{
     slug?: string;
     title?: string;
@@ -42,17 +40,15 @@ const NewsArticle = () => {
     paragraphs?: string[];
   } | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-  const attemptedUrlRef = useRef<string | null>(null);
 
-  // Guarantee every article is upgraded to clean authentic reporting
+  // Guarantee every article is formatted cleanly without synthetic padding
   const article: EnrichedNews | null = useMemo(() => {
     if (!rawArticle) return null;
     return expandNewsToDeepReport(rawArticle);
   }, [rawArticle]);
 
   const resolvedCoverImage = article
-    ? liveCover ||
-      getSmartNewsCover(article.title, article.category, article.cover_url || undefined)
+    ? getSmartNewsCover(article.title, article.category, article.cover_url || undefined)
     : undefined;
 
   usePageSeo(
@@ -84,8 +80,8 @@ const NewsArticle = () => {
               articleSection: article.category || "Notícias",
               author: [
                 {
-                  "@type": "Organization",
-                  name: article.source_name || "Redação Wotho",
+                  "@type": article.source_name ? "Organization" : "Person",
+                  name: article.source_name || "Miguel dos Santos António",
                 },
               ],
               publisher: {
@@ -137,63 +133,12 @@ const NewsArticle = () => {
     }).catch(() => {});
   }, [article]);
 
-  // Reset live content and cover on slug change
+  // Reset translation on slug change
   useEffect(() => {
-    setLiveContent(null);
-    setLiveCover(null);
     setTranslatedData(null);
-    attemptedUrlRef.current = null;
   }, [slug]);
 
-  // Fetch full authentic article and original cover from publisher at most once per article URL
-  useEffect(() => {
-    const sourceUrl = article?.source_url;
-    if (!sourceUrl || attemptedUrlRef.current === sourceUrl) return;
-
-    const currentParagraphs = (article.content || "").split(/\n\s*\n+/).filter(Boolean);
-    const isBrief = currentParagraphs.length < 6 || (article.content || "").length < 900;
-    const isCustomUpload = article.cover_url?.startsWith("data:");
-    const isUnsplashCover = !article.cover_url || article.cover_url.includes("images.unsplash.com");
-
-    if ((isBrief || isUnsplashCover) && !isCustomUpload) {
-      attemptedUrlRef.current = sourceUrl;
-      fetch(`/api/news/extract?url=${encodeURIComponent(sourceUrl)}`)
-        .then((res) => res.json())
-        .then((data) => {
-          let nextContent = article.content;
-          let nextCover = article.cover_url;
-          let updated = false;
-
-          if (data?.content && data.content.length > (article.content?.length || 0)) {
-            setLiveContent(data.content);
-            nextContent = data.content;
-            updated = true;
-          }
-          if (data?.coverUrl && !data.coverUrl.includes("images.unsplash.com")) {
-            setLiveCover(data.coverUrl);
-            nextCover = data.coverUrl;
-            updated = true;
-          }
-
-          if (updated) {
-            const upgraded = {
-              ...article,
-              content: nextContent,
-              cover_url: nextCover,
-            };
-            import("@/lib/newsSyndication").then(({ upsertPermanentClientVault }) => {
-              upsertPermanentClientVault([upgraded as any]);
-            }).catch(() => {});
-            import("@/lib/cloudEditorialService").then(({ persistSyndicatedNewsBatchToCloud }) => {
-              void persistSyndicatedNewsBatchToCloud([upgraded as any]);
-            }).catch(() => {});
-          }
-        })
-        .catch(() => {});
-    }
-  }, [article]);
-
-  const activeContent = liveContent || article?.content || "";
+  const activeContent = article?.content || "";
 
   // Translate full article into English when visitor is in a non-Lusophone country (language === 'en')
   useEffect(() => {
@@ -320,19 +265,18 @@ const NewsArticle = () => {
         <img
           src={
             (
-              (article.cover_url?.startsWith("data:")
+              article.cover_url?.startsWith("data:")
                 ? article.cover_url
-                : (liveCover ||
-                  (article.cover_url && !article.cover_url.includes("images.unsplash.com")
-                    ? article.cover_url
-                    : getSmartNewsCover(article.title, article.category, article.cover_url))))
+                : article.cover_url && !article.cover_url.includes("images.unsplash.com")
+                  ? article.cover_url
+                  : getSmartNewsCover(article.title, article.category, article.cover_url)
             ).replace(/&amp;/g, "&")
           }
           alt={article.title}
           referrerPolicy="no-referrer"
           onError={(e) => {
             const current = e.currentTarget.src;
-            const rawOriginal = (liveCover || article.cover_url || "").replace(/&amp;/g, "&");
+            const rawOriginal = (article.cover_url || "").replace(/&amp;/g, "&");
             const proxyUrl = `/api/news/image-proxy?url=${encodeURIComponent(rawOriginal)}`;
             const fallback = getSmartNewsCover(article.title, article.category);
             if (rawOriginal.startsWith("http") && !current.includes("/api/news/image-proxy") && !rawOriginal.includes("images.unsplash.com")) {
@@ -498,6 +442,29 @@ const NewsArticle = () => {
               );
             })}
           </div>
+
+          {article.source_url && (
+            <div className="mt-10 p-5 rounded-xl border border-border bg-card/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold block">
+                  Fonte Original &amp; Referência Jornalística
+                </span>
+                <p className="text-xs text-foreground/85 font-light">
+                  Curadoria informativa com atribuição direta ao veículo de origem:{" "}
+                  <strong>{article.source_name || "Portal Original"}</strong>.
+                </p>
+              </div>
+              <Button asChild variant="outline" size="sm" className="rounded-full text-xs shrink-0">
+                <a
+                  href={article.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                >
+                  Acessar Fonte Original
+                </a>
+              </Button>
+            </div>
+          )}
 
           {/* Related Articles Section */}
           {relatedNews.length > 0 && (

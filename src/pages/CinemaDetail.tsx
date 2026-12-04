@@ -16,6 +16,8 @@ import {
   ExternalLink,
   Download,
   Loader2,
+  CheckSquare,
+  Square,
 } from "lucide-react";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
@@ -38,6 +40,7 @@ import { CinemaCard } from "@/components/cinema/CinemaCard";
 import { useContentProtection } from "@/hooks/useContentProtection";
 import { usePlayerAdBlock } from "@/hooks/usePlayerAdBlock";
 import { downloadRealCinemaVideo } from "@/lib/mediaDownloaders";
+import { runConcurrentBatchDownloads } from "@/lib/downloadsStore";
 import { toast } from "sonner";
 import { ContentDetailSkeleton } from "@/components/skeletons/AppSkeletons";
 import {
@@ -65,7 +68,9 @@ export default function CinemaDetail() {
   );
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(1);
   const [selectedEpisodeNumber, setSelectedEpisodeNumber] = useState<number>(1);
-  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [downloadingKeys, setDownloadingKeys] = useState<string[]>([]);
+  const [selectedBatchEpisodes, setSelectedBatchEpisodes] = useState<number[]>([]);
+  const [isBatchDownloading, setIsBatchDownloading] = useState(false);
 
   useEffect(() => {
     const handleLangUpdate = (e: Event) => {
@@ -315,17 +320,27 @@ export default function CinemaDetail() {
     playerStageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const handleDownloadCinema = async (ep?: CinemaEpisode) => {
+  const currentSeason =
+    item.seasons?.find((s) => s.seasonNumber === selectedSeasonNumber) || item.seasons?.[0];
+  const episodesList = currentSeason?.episodes || [];
+  const activeEpisode =
+    episodesList.find((e) => e.episodeNumber === selectedEpisodeNumber) || episodesList[0];
+
+  const isKeyDownloading = (key: string) => downloadingKeys.includes(key);
+
+  const handleDownloadCinema = async (ep?: CinemaEpisode, silentToast = false) => {
     if (!item) return;
     const epNum = item.type === "serie" ? ep?.episodeNumber ?? selectedEpisodeNumber : 1;
     const key = `${item.id}-${selectedSeasonNumber}-${epNum}`;
-    if (downloadingKey) return;
-    setDownloadingKey(key);
-    const toastId = toast.loading(
-      item.type === "serie"
-        ? `Preparando download de T${selectedSeasonNumber}E${epNum}...`
-        : `Preparando download de "${item.title}"...`
-    );
+    if (downloadingKeys.includes(key)) return;
+    setDownloadingKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    const toastId = silentToast
+      ? undefined
+      : toast.loading(
+          item.type === "serie"
+            ? `Baixando T${selectedSeasonNumber}E${epNum} (${downloadingKeys.length + 1} ativo${downloadingKeys.length > 0 ? "s" : ""})...`
+            : `Preparando download de "${item.title}"...`
+        );
     try {
       await downloadRealCinemaVideo({
         item,
@@ -334,26 +349,89 @@ export default function CinemaDetail() {
         episodeNumber: epNum,
         episodeTitle: ep?.title || activeEpisode?.title,
       });
-      toast.success("Download concluído! Acesse e assista em Meu Perfil → Downloads.", {
-        id: toastId,
-      });
+      if (!silentToast) {
+        toast.success("Download concluído! Acesse e assista em Meu Perfil → Downloads.", {
+          id: toastId,
+        });
+      }
     } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível baixar este vídeo no momento.",
-        { id: toastId }
-      );
+      if (!silentToast) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível baixar este vídeo no momento.",
+          { id: toastId }
+        );
+      } else {
+        throw err;
+      }
     } finally {
-      setDownloadingKey(null);
+      setDownloadingKeys((prev) => prev.filter((k) => k !== key));
     }
   };
 
-  const currentSeason =
-    item.seasons?.find((s) => s.seasonNumber === selectedSeasonNumber) || item.seasons?.[0];
-  const episodesList = currentSeason?.episodes || [];
-  const activeEpisode =
-    episodesList.find((e) => e.episodeNumber === selectedEpisodeNumber) || episodesList[0];
+  const toggleEpisodeSelection = (epNum: number) => {
+    setSelectedBatchEpisodes((prev) =>
+      prev.includes(epNum) ? prev.filter((n) => n !== epNum) : [...prev, epNum]
+    );
+  };
+
+  const toggleSelectAllSeasonEpisodes = () => {
+    const allNums = episodesList.map((e) => e.episodeNumber);
+    if (selectedBatchEpisodes.length === allNums.length) {
+      setSelectedBatchEpisodes([]);
+    } else {
+      setSelectedBatchEpisodes(allNums);
+    }
+  };
+
+  const handleBatchDownloadEpisodes = async (targetEpisodes?: CinemaEpisode[]) => {
+    if (!item || item.type !== "serie") return;
+    const listToDownload =
+      targetEpisodes ||
+      episodesList.filter((e) => selectedBatchEpisodes.includes(e.episodeNumber));
+    if (listToDownload.length === 0) {
+      toast.info("Selecione pelo menos um episódio para baixar em simultâneo.");
+      return;
+    }
+
+    setIsBatchDownloading(true);
+    const total = listToDownload.length;
+    const toastId = toast.loading(
+      `Baixando ${total} ${total === 1 ? "episódio" : "episódios"} simultaneamente (0/${total})...`
+    );
+    let completed = 0;
+
+    try {
+      const { succeeded, failedCount } = await runConcurrentBatchDownloads(
+        listToDownload,
+        async (ep) => {
+          await handleDownloadCinema(ep, true);
+          completed++;
+          toast.loading(
+            `Baixando ${total} episódios simultaneamente (${completed}/${total})...`,
+            { id: toastId }
+          );
+          return ep;
+        },
+        { concurrency: 3 }
+      );
+
+      if (succeeded.length > 0) {
+        toast.success(
+          `${succeeded.length} ${succeeded.length === 1 ? "episódio baixado" : "episódios baixados"} com sucesso! Disponíveis em Meu Perfil → Downloads.`,
+          { id: toastId }
+        );
+        setSelectedBatchEpisodes([]);
+      } else if (failedCount > 0) {
+        toast.error("Não foi possível concluir o download em lote dos episódios.", {
+          id: toastId,
+        });
+      }
+    } finally {
+      setIsBatchDownloading(false);
+    }
+  };
 
   const displayTitle =
     selectedLanguage === "en" && item.originalTitle ? item.originalTitle : item.title;
@@ -487,7 +565,9 @@ export default function CinemaDetail() {
                 <button
                   type="button"
                   onClick={() => handleDownloadCinema(activeEpisode)}
-                  disabled={Boolean(downloadingKey)}
+                  disabled={isKeyDownloading(
+                    `${item.id}-${selectedSeasonNumber}-${item.type === "serie" ? selectedEpisodeNumber : 1}`
+                  )}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-black text-xs sm:text-sm font-semibold transition cursor-pointer shadow-sm whitespace-nowrap shrink-0"
                   title={
                     item.type === "serie"
@@ -495,7 +575,9 @@ export default function CinemaDetail() {
                       : `Baixar ${item.title}`
                   }
                 >
-                  {downloadingKey === `${item.id}-${selectedSeasonNumber}-${item.type === "serie" ? selectedEpisodeNumber : 1}` ? (
+                  {isKeyDownloading(
+                    `${item.id}-${selectedSeasonNumber}-${item.type === "serie" ? selectedEpisodeNumber : 1}`
+                  ) ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
                       <span>Baixando...</span>
@@ -569,14 +651,14 @@ export default function CinemaDetail() {
               {/* Series Episodes List (Placed right below the player for Series!) */}
               {item.type === "serie" && item.seasons && item.seasons.length > 0 && (
                 <section className="bg-zinc-900/40 border border-white/5 rounded-xl p-6 sm:p-8">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-white/5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 pb-4 border-b border-white/5">
                     <div>
                       <h2 className="text-xl font-serif font-semibold text-white flex items-center gap-2">
                         <Layers className="w-5 h-5 text-amber-400" />
                         Temporadas e Episódios
                       </h2>
                       <p className="text-xs text-zinc-400 mt-1">
-                        Clique em qualquer episódio para reproduzir diretamente no player acima.
+                        Clique para reproduzir ou selecione vários episódios para baixar ao mesmo tempo.
                       </p>
                     </div>
 
@@ -590,6 +672,7 @@ export default function CinemaDetail() {
                               key={s.seasonNumber}
                               onClick={() => {
                                 setSelectedSeasonNumber(s.seasonNumber);
+                                setSelectedBatchEpisodes([]);
                                 if (s.episodes[0]) {
                                   setSelectedEpisodeNumber(s.episodes[0].episodeNumber);
                                 }
@@ -607,10 +690,75 @@ export default function CinemaDetail() {
                     )}
                   </div>
 
+                  {/* Multi-File Batch Download Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-5 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={toggleSelectAllSeasonEpisodes}
+                        className="inline-flex items-center gap-2 text-xs font-medium text-zinc-300 hover:text-white transition cursor-pointer"
+                      >
+                        {selectedBatchEpisodes.length === episodesList.length &&
+                        episodesList.length > 0 ? (
+                          <CheckSquare className="w-4 h-4 text-amber-400" />
+                        ) : (
+                          <Square className="w-4 h-4 text-zinc-400" />
+                        )}
+                        <span>
+                          {selectedBatchEpisodes.length === episodesList.length &&
+                          episodesList.length > 0
+                            ? "Desmarcar Todos"
+                            : `Selecionar Todos (${episodesList.length})`}
+                        </span>
+                      </button>
+
+                      {downloadingKeys.length > 0 && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[11px] font-medium text-amber-300">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          {downloadingKeys.length}{" "}
+                          {downloadingKeys.length === 1
+                            ? "download ativo"
+                            : "downloads simultâneos ativos"}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedBatchEpisodes.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleBatchDownloadEpisodes()}
+                          disabled={isBatchDownloading}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black text-xs font-semibold transition cursor-pointer"
+                        >
+                          {isBatchDownloading ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" />
+                          )}
+                          <span>Baixar Selecionados ({selectedBatchEpisodes.length})</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleBatchDownloadEpisodes(episodesList)}
+                        disabled={isBatchDownloading || episodesList.length === 0}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 disabled:opacity-50 text-zinc-200 hover:text-white text-xs font-medium transition cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Baixar Temporada ({episodesList.length})</span>
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Episode cards */}
                   <div className="space-y-3">
                     {episodesList.map((ep) => {
                       const isCurrent = selectedEpisodeNumber === ep.episodeNumber;
+                      const epKey = `${item.id}-${selectedSeasonNumber}-${ep.episodeNumber}`;
+                      const isThisDownloading = isKeyDownloading(epKey);
+                      const isSelectedForBatch = selectedBatchEpisodes.includes(ep.episodeNumber);
                       return (
                         <div
                           key={ep.episodeNumber}
@@ -621,10 +769,29 @@ export default function CinemaDetail() {
                           className={`group flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl border transition cursor-pointer ${
                             isCurrent
                               ? "bg-amber-500/10 border-amber-500/40 text-white"
+                              : isSelectedForBatch
+                              ? "bg-amber-500/5 border-amber-500/25 text-zinc-200"
                               : "bg-black/30 border-white/5 hover:bg-white/5 hover:border-white/10 text-zinc-300"
                           }`}
                         >
-                          <div className="flex items-start sm:items-center gap-4 flex-1">
+                          <div className="flex items-start sm:items-center gap-3.5 flex-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleEpisodeSelection(ep.episodeNumber);
+                              }}
+                              title={`Selecionar Episódio ${ep.episodeNumber} para download múltiplo`}
+                              aria-label={`Selecionar Episódio ${ep.episodeNumber}`}
+                              className="p-1 text-zinc-400 hover:text-amber-400 transition shrink-0 cursor-pointer"
+                            >
+                              {isSelectedForBatch ? (
+                                <CheckSquare className="w-4 h-4 text-amber-400" />
+                              ) : (
+                                <Square className="w-4 h-4" />
+                              )}
+                            </button>
+
                             <div className="relative w-12 h-12 rounded-lg bg-zinc-800 flex items-center justify-center shrink-0 border border-white/10 group-hover:border-amber-400/50 transition">
                               <Play
                                 className={`w-5 h-5 ${
@@ -663,16 +830,16 @@ export default function CinemaDetail() {
                                 e.stopPropagation();
                                 handleDownloadCinema(ep);
                               }}
-                              disabled={Boolean(downloadingKey)}
-                              title={`Baixar Episódio ${ep.episodeNumber}`}
+                              disabled={isThisDownloading}
+                              title={`Baixar Episódio ${ep.episodeNumber} (permite vários downloads ao mesmo tempo)`}
                               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 text-zinc-200 hover:text-white text-xs font-medium transition disabled:opacity-50 whitespace-nowrap shrink-0"
                             >
-                              {downloadingKey === `${item.id}-${selectedSeasonNumber}-${ep.episodeNumber}` ? (
+                              {isThisDownloading ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               ) : (
                                 <Download className="w-3.5 h-3.5" />
                               )}
-                              <span>Baixar</span>
+                              <span>{isThisDownloading ? "Baixando..." : "Baixar"}</span>
                             </button>
                             <span
                               className={`px-3 py-1 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0 ${

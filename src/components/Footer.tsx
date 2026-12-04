@@ -67,11 +67,6 @@ const Footer = () => {
                 </Link>
               </li>
               <li>
-                <a href="/#booking" className="text-background/70 hover:text-background smooth-hover text-xs font-light">
-                  Reservar livro
-                </a>
-              </li>
-              <li>
                 <Link to="/sobre" className="text-background/70 hover:text-background smooth-hover text-xs font-light">
                   Sobre nós
                 </Link>
@@ -110,19 +105,21 @@ const Footer = () => {
                 Formulário de Contato
               </Link>
               <a
-                href="mailto:contato@wotho.vercel.app"
+                href="mailto:memenational172@gmail.com"
                 className="text-background/70 hover:text-background smooth-hover text-xs font-light flex items-center gap-2"
               >
                 <Mail className="h-3 w-3" />
-                contato@wotho.vercel.app
+                memenational172@gmail.com
               </a>
-              <p className="text-background/70 text-xs font-light">Seg - Sex: 9h - 18h</p>
+              <p className="text-background/70 text-xs font-light">
+                Responsável: Miguel dos Santos António — Malanje, Angola
+              </p>
             </div>
           </div>
         </div>
 
         <div className="border-t border-background/20 pt-8 mt-12 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left text-background/50 text-xs font-light">
-          <p>&copy; 2026 Wotho. Todos os direitos reservados.</p>
+          <p>&copy; 2026 Wotho — Miguel dos Santos António. Todos os direitos reservados.</p>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Link to="/privacidade" className="hover:text-background smooth-hover">
               Política de Privacidade

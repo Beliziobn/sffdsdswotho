@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { useSearchParams, Link } from "react-router-dom";
 import { useInView } from "react-intersection-observer";
-import { Search, Sparkles, BookOpen, X, Bot } from "lucide-react";
+import { Search, Sparkles, BookOpen, X, Bot, Download, Loader2, CheckSquare, Square } from "lucide-react";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import FreeBookHero from "@/components/books/FreeBookHero";
@@ -16,6 +16,9 @@ import { useContents, ContentType } from "@/hooks/useContents";
 import { useContentProtection } from "@/hooks/useContentProtection";
 import { BOOK_CATEGORIES, freeBookOfTheDay } from "@/lib/books";
 import { hasOriginalPdf } from "@/lib/originalPdfRegistry";
+import { downloadRealBook } from "@/lib/mediaDownloaders";
+import { runConcurrentBatchDownloads } from "@/lib/downloadsStore";
+import { toast } from "sonner";
 
 const TABS = [
   { value: "all", label: "Todos os Acervos" },
@@ -36,6 +39,9 @@ const Books = () => {
     typeParam === "academic" ? "academic" : typeParam === "book" ? "book" : undefined;
   const category = params.get("categoria") ?? "all";
   const [search, setSearch] = useState("");
+  const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
+  const [downloadingBookIds, setDownloadingBookIds] = useState<string[]>([]);
+  const [isBatchDownloading, setIsBatchDownloading] = useState(false);
 
   const feed = useContentFeed({ type: contentType, category });
   const feedItems = useMemo(() => feed.data?.pages.flatMap((p) => p.items) ?? [], [feed.data]);
@@ -62,7 +68,7 @@ const Books = () => {
     }
 
     if (category && category !== "all") {
-      if (category === "Bestsellers Modernos") {
+      if (category === "Bestsellers Modernos" || category === "Guias & Resumos Analíticos") {
         list = list.filter((i) => i.id?.startsWith("mod-") || i.tags?.includes("Bestseller"));
       } else if (category === "✨ Automação Contínua") {
         list = list.filter((i) => i.id?.startsWith("auto-") || i.tags?.includes("Automático") || i.collection === "Automação Contínua");
@@ -86,7 +92,7 @@ const Books = () => {
 
   const categories = useMemo(() => {
     const fromData = all.map((i) => i.category).filter(Boolean);
-    return Array.from(new Set(["✨ Automação Contínua", "Bestsellers Modernos", ...BOOK_CATEGORIES, ...fromData]));
+    return Array.from(new Set(["✨ Automação Contínua", "Guias & Resumos Analíticos", ...BOOK_CATEGORIES, ...fromData]));
   }, [all]);
 
   const { ref, inView } = useInView({ rootMargin: "600px 0px" });
@@ -99,6 +105,76 @@ const Books = () => {
     if (!value || value === "all") next.delete(key);
     else next.set(key, value);
     setParams(next, { replace: true });
+  };
+
+  const toggleSelectBook = (bookId: string) => {
+    setSelectedBookIds((prev) =>
+      prev.includes(bookId) ? prev.filter((id) => id !== bookId) : [...prev, bookId]
+    );
+  };
+
+  const handleBatchDownloadBooks = async () => {
+    const targetBooks = combinedItems.filter((b) =>
+      selectedBookIds.includes(String(b.id))
+    );
+    if (targetBooks.length === 0) {
+      toast.info("Selecione pelo menos um livro para baixar em simultâneo.");
+      return;
+    }
+
+    setIsBatchDownloading(true);
+    const total = targetBooks.length;
+    const toastId = toast.loading(
+      `Baixando ${total} ${total === 1 ? "livro" : "livros"} em PDF simultaneamente (0/${total})...`
+    );
+    let completed = 0;
+
+    try {
+      const { succeeded, failedCount } = await runConcurrentBatchDownloads(
+        targetBooks,
+        async (book) => {
+          const bId = String(book.id);
+          setDownloadingBookIds((prev) => (prev.includes(bId) ? prev : [...prev, bId]));
+          try {
+            const entry = await downloadRealBook({
+              book: {
+                id: bId,
+                title: book.title,
+                author: book.author,
+                category: book.category,
+                description: book.description,
+                cover_url: book.cover,
+                pdf_url: book.pdf_url,
+                download_url: book.download_url,
+              },
+            });
+            completed++;
+            toast.loading(
+              `Baixando ${total} livros simultaneamente (${completed}/${total})...`,
+              { id: toastId }
+            );
+            return entry;
+          } finally {
+            setDownloadingBookIds((prev) => prev.filter((id) => id !== bId));
+          }
+        },
+        { concurrency: 3 }
+      );
+
+      if (succeeded.length > 0) {
+        toast.success(
+          `${succeeded.length} ${succeeded.length === 1 ? "livro baixado" : "livros baixados"} com sucesso! Disponíveis em Meu Perfil → Downloads.`,
+          { id: toastId }
+        );
+        setSelectedBookIds([]);
+      } else if (failedCount > 0) {
+        toast.error("Não foi possível concluir o download em lote dos livros.", {
+          id: toastId,
+        });
+      }
+    } finally {
+      setIsBatchDownloading(false);
+    }
   };
 
   return (
@@ -204,11 +280,84 @@ const Books = () => {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {combinedItems.map((item) => (
-                <BookGridCard key={item.id} book={item} free={item.price_cents === 0 || item.id === freeBook?.id} />
-              ))}
-            </div>
+            <>
+              {/* Multi-Book Simultaneous Download Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-6 px-4 py-3 rounded-2xl bg-card border border-border shadow-soft">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const visibleIds = combinedItems.slice(0, 12).map((i) => String(i.id));
+                      const allVisibleSelected =
+                        visibleIds.length > 0 &&
+                        visibleIds.every((id) => selectedBookIds.includes(id));
+                      if (allVisibleSelected) {
+                        setSelectedBookIds([]);
+                      } else {
+                        setSelectedBookIds(visibleIds);
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 text-xs font-medium text-foreground hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                  >
+                    {selectedBookIds.length > 0 ? (
+                      <CheckSquare className="h-4 w-4 text-emerald-500" />
+                    ) : (
+                      <Square className="h-4 w-4 text-muted-foreground" />
+                    )}
+                    <span>
+                      {selectedBookIds.length > 0
+                        ? `${selectedBookIds.length} ${
+                            selectedBookIds.length === 1 ? "obra selecionada" : "obras selecionadas"
+                          }`
+                        : "Selecionar vários livros para download simultâneo"}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedBookIds.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBookIds([])}
+                        className="text-xs text-muted-foreground hover:text-foreground px-2.5 py-1.5 cursor-pointer"
+                      >
+                        Limpar seleção
+                      </button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isBatchDownloading}
+                        onClick={handleBatchDownloadBooks}
+                        className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-4 h-8"
+                      >
+                        {isBatchDownloading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5 mr-1.5" />
+                        )}
+                        <span>
+                          Baixar Selecionados ({selectedBookIds.length}) ao Mesmo Tempo
+                        </span>
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {combinedItems.map((item) => (
+                  <BookGridCard
+                    key={item.id}
+                    book={item}
+                    free={item.price_cents === 0 || item.id === freeBook?.id}
+                    selected={selectedBookIds.includes(String(item.id))}
+                    onToggleSelect={toggleSelectBook}
+                    externalDownloading={downloadingBookIds.includes(String(item.id))}
+                  />
+                ))}
+              </div>
+            </>
           )}
 
           <div ref={ref} className="h-12" />

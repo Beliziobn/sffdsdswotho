@@ -31,7 +31,7 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
   "/livros": {
     title: "Biblioteca de Livros Digitais no Navegador — Wotho",
     description:
-      "Leia bestsellers modernos, filosofia, clássicos universais, conteúdos do ENEM e artigos científicos completos diretamente no navegador na Wotho.",
+      "Leia resumos analíticos e guias de estudo, clássicos universais em domínio público, filosofia, conteúdos educacionais e artigos científicos diretamente no navegador na Wotho.",
     schemaType: "CollectionPage",
     breadcrumbName: "Livros Digitais",
     ogImage: BOOKS_OG_IMAGE,

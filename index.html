@@ -18,20 +18,15 @@
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-      (function () {
-        var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
-        var isSearchBot = /googlebot|google-inspectiontool|storebot-google|googleother|bingbot|bingpreview|msnbot|adidxbot|duckduckbot|baiduspider|yandexbot|slurp|applebot|oai-searchbot|chatgpt-user|gptbot|claudebot|perplexitybot|lighthouse|chrome-lighthouse|pagespeed|gtmetrix|ptst|headlesschrome/i.test(ua);
-        if (isSearchBot) return;
-        window.addEventListener('load', function () {
-          try {
-            var gtm = document.createElement('script');
-            gtm.async = true;
-            gtm.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-W9XSHXQS';
-            gtm.onerror = function () {};
-            document.head.appendChild(gtm);
-          } catch (e) {}
-        });
-      })();
+      window.addEventListener('load', function () {
+        try {
+          var gtm = document.createElement('script');
+          gtm.async = true;
+          gtm.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-W9XSHXQS';
+          gtm.onerror = function () {};
+          document.head.appendChild(gtm);
+        } catch (e) {}
+      });
     </script>
     <meta name="google-site-verification" content="n_nVQKGN9hqwtcg5XjGbYyX8xzfR0aaTIEiLNZuZgwk" />
     <meta name="msvalidate.01" content="3DD20C5692A3D68BDDFFEA861D2C737F" />
@@ -44,8 +39,8 @@
     <title>Wotho — Livros Digitais, Notícias Globais, Streaming e Webtoons</title>
     <meta name="description" content="Explore a Wotho: biblioteca digital no navegador, jornalismo global em tempo real, streaming de cinema e animes em HD e webtoons em leitura vertical." />
     <meta name="keywords" content="Wotho, livros digitais, notícias globais, streaming, cinema online, animes, webtoons, leitura online, cultura, literatura, ENEM" />
-    <meta name="author" content="Wotho" />
-    <meta name="publisher" content="Wotho" />
+    <meta name="author" content="Miguel dos Santos António" />
+    <meta name="publisher" content="Wotho — Miguel dos Santos António" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="bingbot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -125,7 +120,16 @@
             "height": 512
           },
           "image": "https://wotho.vercel.app/og-wotho-home.jpg",
-          "email": "contato@wotho.vercel.app"
+          "email": "memenational172@gmail.com",
+          "founder": {
+            "@type": "Person",
+            "name": "Miguel dos Santos António"
+          },
+          "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Malanje",
+            "addressCountry": "AO"
+          }
         },
         {
           "@type": "WebApplication",
@@ -336,24 +340,6 @@
               </div>
             </div>
           </div>
-        </div>
-
-        <!-- Screen-reader & crawler semantic content (hidden from visual flash so users only see the content skeleton) -->
-        <div style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">
-          <h1 id="wotho-boot-heading">Wotho — Livros Digitais, Notícias Globais, Streaming e Webtoons</h1>
-          <p>A Wotho é uma plataforma editorial e cultural em língua portuguesa dedicada à leitura integral de livros digitais diretamente no navegador, cobertura jornalística global verificada, guias preparatórios para o ENEM, artigos científicos comentados e curadoria de cinema, animes e webtoons.</p>
-          <nav aria-label="Links Institucionais e Legais">
-            <a href="/livros">Livros Digitais &amp; ENEM</a>
-            <a href="/noticias">Notícias Globais</a>
-            <a href="/cinema">Cinema &amp; Séries</a>
-            <a href="/animes">Animes &amp; Mangás</a>
-            <a href="/webtoons">Webtoons</a>
-            <a href="/sobre">Sobre a Wotho</a>
-            <a href="/contato">Contato</a>
-            <a href="/privacidade">Política de Privacidade</a>
-            <a href="/termos">Termos de Uso</a>
-            <a href="/mapa-do-site">Mapa do Site</a>
-          </nav>
         </div>
       </div><!--WOTHO_SSR_END-->
     </div>

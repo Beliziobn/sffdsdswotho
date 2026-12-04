@@ -1,15 +1,14 @@
 import LegalLayout from "@/components/legal/LegalLayout";
 
 const Terms = () => (
-  <LegalLayout title="Termos e Condições de Uso" updatedAt="20 de novembro de 2026">
+  <LegalLayout title="Termos e Condições de Uso" updatedAt="4 de dezembro de 2026">
     <p>
       Bem-vindo à <strong>Wotho</strong> (acessível em{" "}
       <a href="https://wotho.vercel.app" className="underline">
         https://wotho.vercel.app
       </a>
-      ). Estes Termos e Condições de Uso regulam o acesso e a utilização da nossa plataforma digital de
-      leitura de livros no navegador, artigos científicos, conteúdos curriculares e preparatórios para o
-      ENEM, portal de notícias globais, webtoons e catálogo cultural. Ao navegar ou utilizar qualquer
+      , projeto editorial independente mantido por <strong>Miguel dos Santos António</strong> a partir de Malanje, Angola). Estes Termos e Condições de Uso regulam o acesso e a utilização da nossa plataforma digital de
+      leitura de livros no navegador, artigos científicos, conteúdos curriculares, portal de notícias, webtoons e catálogo cultural. Ao navegar ou utilizar qualquer
       funcionalidade da Wotho, o utilizador declara ter lido, compreendido e aceite integralmente estes
       Termos.
     </p>
@@ -40,8 +39,8 @@ const Terms = () => (
         propriedade intelectual de terceiros. Caso qualquer autor, editora ou detentor de direitos identifique
         conteúdo que considere violar direitos autorais, pode solicitar a revisão ou remoção imediata através
         do e-mail{" "}
-        <a href="mailto:contato@wotho.vercel.app" className="underline">
-          contato@wotho.vercel.app
+        <a href="mailto:memenational172@gmail.com" className="underline">
+          memenational172@gmail.com
         </a>
         .
       </li>
@@ -103,14 +102,14 @@ const Terms = () => (
 
     <h2>8. Atendimento e Contacto</h2>
     <p>
-      Para esclarecer quaisquer dúvidas sobre estes Termos de Uso, envie uma mensagem através da nossa página
-      de{" "}
+      Para esclarecer quaisquer dúvidas sobre estes Termos de Uso, envie uma mensagem para o responsável{" "}
+      <strong>Miguel dos Santos António</strong> através da página de{" "}
       <a href="/contato" className="underline">
         Contato (/contato)
       </a>{" "}
-      ou para o e-mail{" "}
-      <a href="mailto:contato@wotho.vercel.app" className="underline">
-        contato@wotho.vercel.app
+      ou pelo e-mail{" "}
+      <a href="mailto:memenational172@gmail.com" className="underline">
+        memenational172@gmail.com
       </a>
       .
     </p>

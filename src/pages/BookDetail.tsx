@@ -1,16 +1,13 @@
 import { motion, useScroll, useTransform } from "framer-motion";
-import { Link, useParams, useNavigate } from "react-router-dom";
-import { BookOpen, ArrowLeft, ArrowRight, Check, Sparkles, Search, X, FileText, Download, Pencil, Share2 } from "lucide-react";
-import { useState, useMemo, useEffect } from "react";
-import { toast } from "sonner";
+import { Link, useParams } from "react-router-dom";
+import { BookOpen, ArrowLeft, ArrowRight, Check, Search, X, FileText, Download, Pencil, Share2 } from "lucide-react";
+import { useState, useMemo } from "react";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { useBook, useChapters, usePurchases } from "@/hooks/useCatalog";
+import { useBook, useChapters } from "@/hooks/useCatalog";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/integrations/supabase/client";
-import { formatPrice } from "@/lib/format";
 import { resolveOriginalPdfForBookOrRecord } from "@/lib/originalPdfRegistry";
 import { downloadRealBook } from "@/lib/mediaDownloaders";
 import { notifyDownloadError, notifyDownloadSuccess } from "@/lib/downloadNotifications";
@@ -21,14 +18,11 @@ import { CANONICAL_BASE_URL, buildBreadcrumbSchema, usePageSeo } from "@/lib/seo
 
 const BookDetail = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { scrollY } = useScroll();
   const y = useTransform(scrollY, [0, 500], [0, 150]);
   const { data: book, isLoading } = useBook(id);
   const { data: chapters = [] } = useChapters(id);
-  const { data: purchases = [], refetch } = usePurchases();
-  const { user, isAdmin } = useAuth();
-  const [submitting, setSubmitting] = useState(false);
+  const { isAdmin } = useAuth();
   const [chapterSearch, setChapterSearch] = useState("");
   const [selectedRange, setSelectedRange] = useState<number | "all">("all");
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -139,33 +133,6 @@ const BookDetail = () => {
 
   const totalRanges = Math.ceil(chapters.length / 10);
 
-  const purchase = purchases.find((p) => p.book_id === id);
-  const owned = purchase?.status === "paid";
-
-  const handleReserve = async () => {
-    if (!user) {
-      toast.error("Entre na sua conta para reservar");
-      navigate("/auth");
-      return;
-    }
-    if (!book) return;
-    setSubmitting(true);
-    const { error } = await supabase.from("purchases").insert({
-      user_id: user.id,
-      book_id: book.id,
-      amount_cents: book.price_cents,
-      currency: book.currency,
-      status: "pending",
-    });
-    setSubmitting(false);
-    if (error) {
-      toast.error("Não foi possível registrar a reserva");
-      return;
-    }
-    toast.success("Reserva registrada! Confirmaremos o pagamento em breve.");
-    refetch();
-  };
-
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background">
@@ -191,9 +158,8 @@ const BookDetail = () => {
   }
 
   const isModern = book.id.startsWith("mod-");
-  const isEditorial = book.id.startsWith("book-editorial-");
-  const isFree = book.price_cents === 0 || book.id.startsWith("guten-") || isModern || isEditorial;
-  const canRead = isFree || owned;
+  const isFree = true;
+  const canRead = true;
 
   return (
     <div className="min-h-screen bg-background overflow-x-hidden">
@@ -212,7 +178,7 @@ const BookDetail = () => {
         <div className="absolute inset-0 bg-black/40" />
         <div className="absolute bottom-12 left-6 md:left-12 lg:left-16 text-white">
           <span className="text-[11px] uppercase tracking-wider text-white/70 mb-3 block">
-            {book.category} · Edição Integral Completa (Sem Resumos)
+            {book.category} · {isModern ? "Resumo Analítico & Guia de Estudo" : "Obra de Domínio Público / Educacional"}
           </span>
           <h1 className="text-3xl md:text-4xl font-light tracking-tight max-w-xl">{book.title}</h1>
           <p className="text-sm font-light text-white/80 mt-2 flex items-center gap-2">
@@ -396,10 +362,10 @@ const BookDetail = () => {
             <Card className="p-8 shadow-soft border border-border bg-card sticky top-28">
               <div className="flex items-baseline gap-1 mb-6">
                 <span className="text-2xl font-light text-foreground">
-                  {isFree ? "100% Grátis" : formatPrice(book.price_cents, book.currency)}
+                  {isFree ? "100% Grátis" : "Leitura Gratuita"}
                 </span>
                 <span className="text-xs text-muted-foreground font-light">
-                  {isModern ? "· Bestseller Moderno" : isFree ? "· Domínio Público" : "/acesso completo"}
+                  {isModern ? "· Guia & Resumo Analítico" : "· Leitura Online Gratuita"}
                 </span>
               </div>
 
@@ -417,94 +383,76 @@ const BookDetail = () => {
                 ))}
               </ul>
 
-              {canRead ? (
-                <div className="space-y-2.5">
-                  {originalPdf && (
-                    <Button
-                      asChild
-                      className="w-full bg-rose-600 hover:bg-rose-700 text-white rounded-md smooth-hover text-[11px] uppercase tracking-wider font-semibold shadow-md flex items-center justify-center gap-2"
-                    >
-                      <Link to={`/ler/${book.id}?mode=pdf`}>
-                        <FileText className="h-4 w-4" />
-                        Ler Edição em PDF Original
-                        <ArrowRight className="ml-1 h-3.5 w-3.5" />
-                      </Link>
-                    </Button>
-                  )}
-
+              <div className="space-y-2.5">
+                {originalPdf && (
                   <Button
                     asChild
-                    variant={originalPdf ? "outline" : "default"}
-                    className={`w-full ${originalPdf ? "border-emerald-600/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30" : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"} rounded-md smooth-hover text-[11px] uppercase tracking-wider font-normal`}
+                    className="w-full bg-rose-600 hover:bg-rose-700 text-white rounded-md smooth-hover text-[11px] uppercase tracking-wider font-semibold shadow-md flex items-center justify-center gap-2"
                   >
-                    <Link to={`/ler/${book.id}?mode=text`}>
-                      {originalPdf ? "Ler em Modo Texto Adaptado" : "Ler Obra Completa Agora"}
-                      <ArrowRight className="ml-2 h-4 w-4" />
+                    <Link to={`/ler/${book.id}?mode=pdf`}>
+                      <FileText className="h-4 w-4" />
+                      Ler Edição em PDF Original
+                      <ArrowRight className="ml-1 h-3.5 w-3.5" />
                     </Link>
                   </Button>
+                )}
 
-                  {originalPdf ? (
-                    <div className="pt-2">
-                      <button
-                        type="button"
-                        onClick={handleDownloadBookPdf}
-                        disabled={isDownloadingPdf}
-                        className="w-full py-2 px-3 border border-border/80 hover:border-border rounded-md text-xs font-light text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 bg-secondary/30 disabled:opacity-60"
-                      >
-                        <Download className="h-3.5 w-3.5 text-rose-500" />
-                        <span>
-                          {isDownloadingPdf
-                            ? "Transferindo PDF..."
-                            : `Baixar PDF (${originalPdf.fileSizeFormatted})`}
-                        </span>
-                      </button>
-                      <div className="mt-3 p-3 rounded-lg bg-accent/40 border border-border/60 text-[11px] text-muted-foreground font-light space-y-1">
-                        <div className="flex justify-between">
-                          <span className="text-foreground font-medium">Páginas físicas:</span>
-                          <span>{originalPdf.originalPagesCount} páginas</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-foreground font-medium">Acervo:</span>
-                          <span className="truncate max-w-[140px] text-right">{originalPdf.sourceRepository}</span>
-                        </div>
-                        <p className="pt-1 text-[10px] text-muted-foreground/80 leading-normal border-t border-border/40">
-                          {originalPdf.editionNotes}
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="pt-2">
-                      <button
-                        type="button"
-                        onClick={handleDownloadBookPdf}
-                        disabled={isDownloadingPdf}
-                        className="w-full py-2 px-3 border border-border/80 hover:border-border rounded-md text-xs font-light text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 bg-secondary/30 disabled:opacity-60"
-                      >
-                        <Download className="h-3.5 w-3.5 text-rose-500" />
-                        <span>
-                          {isDownloadingPdf ? "Transferindo PDF..." : "Baixar Edição em PDF Completa"}
-                        </span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : purchase ? (
-                <div className="text-center">
-                  <Sparkles className="h-4 w-4 text-primary mx-auto mb-3" />
-                  <p className="text-xs text-muted-foreground font-light">
-                    Reserva pendente — liberamos assim que o pagamento for confirmado.
-                  </p>
-                </div>
-              ) : (
                 <Button
-                  className="w-full bg-primary hover:bg-primary/90 text-primary-foreground rounded-md smooth-hover text-[11px] uppercase tracking-wider font-normal"
-                  onClick={handleReserve}
-                  disabled={submitting}
+                  asChild
+                  variant={originalPdf ? "outline" : "default"}
+                  className={`w-full ${originalPdf ? "border-emerald-600/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30" : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"} rounded-md smooth-hover text-[11px] uppercase tracking-wider font-normal`}
                 >
-                  {submitting ? "Enviando..." : "Reservar livro"}
-                  <ArrowRight className="ml-2 h-4 w-4" />
+                  <Link to={`/ler/${book.id}?mode=text`}>
+                    {originalPdf ? "Ler em Modo Texto Adaptado" : "Ler Obra Completa Agora"}
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </Link>
                 </Button>
-              )}
+
+                {originalPdf ? (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={handleDownloadBookPdf}
+                      disabled={isDownloadingPdf}
+                      className="w-full py-2 px-3 border border-border/80 hover:border-border rounded-md text-xs font-light text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 bg-secondary/30 disabled:opacity-60"
+                    >
+                      <Download className="h-3.5 w-3.5 text-rose-500" />
+                      <span>
+                        {isDownloadingPdf
+                          ? "Transferindo PDF..."
+                          : `Baixar PDF (${originalPdf.fileSizeFormatted})`}
+                      </span>
+                    </button>
+                    <div className="mt-3 p-3 rounded-lg bg-accent/40 border border-border/60 text-[11px] text-muted-foreground font-light space-y-1">
+                      <div className="flex justify-between">
+                        <span className="text-foreground font-medium">Páginas físicas:</span>
+                        <span>{originalPdf.originalPagesCount} páginas</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-foreground font-medium">Acervo:</span>
+                        <span className="truncate max-w-[140px] text-right">{originalPdf.sourceRepository}</span>
+                      </div>
+                      <p className="pt-1 text-[10px] text-muted-foreground/80 leading-normal border-t border-border/40">
+                        {originalPdf.editionNotes}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={handleDownloadBookPdf}
+                      disabled={isDownloadingPdf}
+                      className="w-full py-2 px-3 border border-border/80 hover:border-border rounded-md text-xs font-light text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-2 bg-secondary/30 disabled:opacity-60"
+                    >
+                      <Download className="h-3.5 w-3.5 text-rose-500" />
+                      <span>
+                        {isDownloadingPdf ? "Transferindo PDF..." : "Baixar Edição em PDF Completa"}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <Button
                 variant="outline"

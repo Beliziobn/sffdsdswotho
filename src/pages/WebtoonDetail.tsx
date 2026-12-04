@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { Link, useParams } from "react-router-dom";
-import { BookOpen, ArrowRight, Eye, Heart, Check, Search, Filter, RefreshCw, Zap, Sparkles, Share2, Download, Loader2 } from "lucide-react";
+import { BookOpen, ArrowRight, Eye, Heart, Check, Search, Filter, RefreshCw, Zap, Sparkles, Share2, Download, Loader2, CheckSquare, Square } from "lucide-react";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import ContentSection from "@/components/ContentSection";
@@ -13,6 +13,7 @@ import { CommunityReviews } from "@/components/CommunityReviews";
 import ShareDialog from "@/components/ShareDialog";
 import { ContentDetailSkeleton } from "@/components/skeletons/AppSkeletons";
 import { downloadRealWebtoonEpisode } from "@/lib/mediaDownloaders";
+import { runConcurrentBatchDownloads } from "@/lib/downloadsStore";
 import { notifyDownloadError, notifyDownloadSuccess } from "@/lib/downloadNotifications";
 import { toast } from "sonner";
 import { CANONICAL_BASE_URL, buildBreadcrumbSchema, usePageSeo } from "@/lib/seo";
@@ -35,7 +36,9 @@ const WebtoonDetail = () => {
   const [selectedArc, setSelectedArc] = useState("all");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const [isShareOpen, setIsShareOpen] = useState(false);
-  const [downloadingEpId, setDownloadingEpId] = useState<string | null>(null);
+  const [downloadingEpIds, setDownloadingEpIds] = useState<string[]>([]);
+  const [selectedBatchEpIds, setSelectedBatchEpIds] = useState<string[]>([]);
+  const [isBatchDownloading, setIsBatchDownloading] = useState(false);
 
   // Dynamic SEO Synchronization
   usePageSeo(
@@ -177,10 +180,17 @@ const WebtoonDetail = () => {
   const nextEpisode =
     episodes.find((e) => e.id === progress?.episode_id) ?? episodes[0];
 
-  const handleDownloadWebtoonEpisode = async (ep: typeof episodes[number]) => {
-    if (!item || downloadingEpId) return;
-    setDownloadingEpId(ep.id);
-    const toastId = toast.loading(`Baixando painéis de "${ep.title}"...`);
+  const isEpDownloading = (epId: string) => downloadingEpIds.includes(epId);
+
+  const handleDownloadWebtoonEpisode = async (
+    ep: typeof episodes[number],
+    silentToast = false
+  ) => {
+    if (!item || downloadingEpIds.includes(ep.id)) return;
+    setDownloadingEpIds((prev) => (prev.includes(ep.id) ? prev : [...prev, ep.id]));
+    const toastId = silentToast
+      ? undefined
+      : toast.loading(`Baixando painéis de "${ep.title}"...`);
     try {
       const savedLang =
         (localStorage.getItem("worscoi_webtoon_language") as "pt" | "en" | "ko") || "pt";
@@ -200,18 +210,88 @@ const WebtoonDetail = () => {
         },
         language: savedLang,
       });
-      notifyDownloadSuccess(entry, {
-        toastId,
-        message: "Capítulo baixado",
-      });
+      if (!silentToast) {
+        notifyDownloadSuccess(entry, {
+          toastId,
+          message: "Capítulo baixado",
+        });
+      }
     } catch (err) {
-      notifyDownloadError(
-        err,
-        "Não foi possível baixar este capítulo agora.",
-        toastId
-      );
+      if (!silentToast) {
+        notifyDownloadError(
+          err,
+          "Não foi possível baixar este capítulo agora.",
+          toastId
+        );
+      } else {
+        throw err;
+      }
     } finally {
-      setDownloadingEpId(null);
+      setDownloadingEpIds((prev) => prev.filter((id) => id !== ep.id));
+    }
+  };
+
+  const toggleEpisodeBatchSelection = (epId: string) => {
+    setSelectedBatchEpIds((prev) =>
+      prev.includes(epId) ? prev.filter((id) => id !== epId) : [...prev, epId]
+    );
+  };
+
+  const toggleSelectAllDisplayedEpisodes = () => {
+    const allIds = displayedEpisodes.map((e) => e.id);
+    if (selectedBatchEpIds.length === allIds.length && allIds.length > 0) {
+      setSelectedBatchEpIds([]);
+    } else {
+      setSelectedBatchEpIds(allIds);
+    }
+  };
+
+  const handleBatchDownloadWebtoonEpisodes = async (
+    targetEps?: typeof displayedEpisodes
+  ) => {
+    if (!item) return;
+    const listToDownload =
+      targetEps ||
+      displayedEpisodes.filter((e) => selectedBatchEpIds.includes(e.id));
+    if (listToDownload.length === 0) {
+      toast.info("Selecione pelo menos um capítulo para baixar ao mesmo tempo.");
+      return;
+    }
+
+    setIsBatchDownloading(true);
+    const total = listToDownload.length;
+    const toastId = toast.loading(
+      `Baixando ${total} ${total === 1 ? "capítulo" : "capítulos"} simultaneamente (0/${total})...`
+    );
+    let completed = 0;
+
+    try {
+      const { succeeded, failedCount } = await runConcurrentBatchDownloads(
+        listToDownload,
+        async (ep) => {
+          await handleDownloadWebtoonEpisode(ep, true);
+          completed++;
+          toast.loading(
+            `Baixando ${total} capítulos simultaneamente (${completed}/${total})...`,
+            { id: toastId }
+          );
+          return ep;
+        },
+        { concurrency: 3 }
+      );
+      if (succeeded.length > 0) {
+        toast.success(
+          `${succeeded.length} ${succeeded.length === 1 ? "capítulo baixado" : "capítulos baixados"} em PDF com sucesso! Disponíveis em Meu Perfil → Downloads.`,
+          { id: toastId }
+        );
+        setSelectedBatchEpIds([]);
+      } else if (failedCount > 0) {
+        toast.error("Não foi possível concluir o download em lote dos capítulos.", {
+          id: toastId,
+        });
+      }
+    } finally {
+      setIsBatchDownloading(false);
     }
   };
 
@@ -285,17 +365,17 @@ const WebtoonDetail = () => {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={Boolean(downloadingEpId)}
+                  disabled={isEpDownloading(nextEpisode.id)}
                   onClick={() => handleDownloadWebtoonEpisode(nextEpisode)}
                   className="rounded-md smooth-hover text-[11px] uppercase tracking-wider font-normal gap-2 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 whitespace-nowrap shrink-0"
                 >
-                  {downloadingEpId === nextEpisode.id ? (
+                  {isEpDownloading(nextEpisode.id) ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Download className="h-3.5 w-3.5" />
                   )}
                   <span>
-                    {downloadingEpId === nextEpisode.id
+                    {isEpDownloading(nextEpisode.id)
                       ? "Baixando..."
                       : `Baixar Cap. ${nextEpisode.number}`}
                   </span>
@@ -408,81 +488,167 @@ const WebtoonDetail = () => {
                   )}
                 </div>
 
+                {/* Multi-Chapter Batch Download Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4 px-3.5 py-2.5 rounded-xl bg-muted/40 border border-border">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={toggleSelectAllDisplayedEpisodes}
+                      className="inline-flex items-center gap-2 text-xs font-medium text-foreground hover:text-emerald-500 transition-colors cursor-pointer"
+                    >
+                      {selectedBatchEpIds.length === displayedEpisodes.length &&
+                      displayedEpisodes.length > 0 ? (
+                        <CheckSquare className="h-4 w-4 text-emerald-500" />
+                      ) : (
+                        <Square className="h-4 w-4 text-muted-foreground" />
+                      )}
+                      <span>
+                        {selectedBatchEpIds.length === displayedEpisodes.length &&
+                        displayedEpisodes.length > 0
+                          ? "Desmarcar Todos"
+                          : `Selecionar Todos (${displayedEpisodes.length})`}
+                      </span>
+                    </button>
+
+                    {downloadingEpIds.length > 0 && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        {downloadingEpIds.length}{" "}
+                        {downloadingEpIds.length === 1
+                          ? "download ativo"
+                          : "downloads simultâneos"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedBatchEpIds.length > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isBatchDownloading}
+                        onClick={() => handleBatchDownloadWebtoonEpisodes()}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-xs px-4 h-8"
+                      >
+                        {isBatchDownloading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5 mr-1.5" />
+                        )}
+                        <span>Baixar Selecionados ({selectedBatchEpIds.length})</span>
+                      </Button>
+                    )}
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isBatchDownloading || displayedEpisodes.length === 0}
+                      onClick={() => handleBatchDownloadWebtoonEpisodes(displayedEpisodes)}
+                      className="rounded-full text-xs px-4 h-8 border-border hover:border-emerald-500/50"
+                    >
+                      <Download className="h-3.5 w-3.5 mr-1.5 text-emerald-500" />
+                      <span>Baixar Todos ({displayedEpisodes.length})</span>
+                    </Button>
+                  </div>
+                </div>
+
                 {/* Chapter Items List */}
                 <div className="space-y-2.5">
-                  {displayedEpisodes.map((ep) => (
-                    <div
-                      key={ep.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-border hover:border-emerald-500/50 rounded-xl bg-card p-3.5 transition-all shadow-soft group hover:bg-accent/10"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-12 h-14 sm:w-14 sm:h-16 rounded-lg overflow-hidden bg-muted flex-shrink-0 border border-border relative">
-                          <img
-                            src={ep.images?.[0] || item.cover || "/placeholder.svg"}
-                            alt={ep.title}
-                            loading="lazy"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                          />
-                          <span className="absolute bottom-0 inset-x-0 bg-emerald-600 text-[9px] text-white text-center font-mono py-0.5 font-semibold">
-                            {ep.images?.length ? `${ep.images.length} págs` : "Oficial"}
-                          </span>
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-bold text-emerald-500">Capítulo {ep.number}</span>
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium border border-emerald-500/20">
-                              {ep.images?.length || 0} páginas reais
-                            </span>
-                            {progress?.episode_id === ep.id && (
-                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-primary/10 text-primary font-medium border border-primary/20">
-                                Último Lido
-                              </span>
+                  {displayedEpisodes.map((ep) => {
+                    const isThisDownloading = isEpDownloading(ep.id);
+                    const isSelectedForBatch = selectedBatchEpIds.includes(ep.id);
+                    return (
+                      <div
+                        key={ep.id}
+                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 border rounded-xl p-3.5 transition-all shadow-soft group ${
+                          isSelectedForBatch
+                            ? "border-emerald-500/50 bg-emerald-500/5"
+                            : "border-border hover:border-emerald-500/50 bg-card hover:bg-accent/10"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleEpisodeBatchSelection(ep.id)}
+                            title={`Selecionar Capítulo ${ep.number} para download simultâneo`}
+                            className="p-1 text-muted-foreground hover:text-emerald-500 transition-colors cursor-pointer shrink-0"
+                          >
+                            {isSelectedForBatch ? (
+                              <CheckSquare className="h-4 w-4 text-emerald-500" />
+                            ) : (
+                              <Square className="h-4 w-4" />
                             )}
-                            <span className="text-[10px] text-muted-foreground/70 font-light hidden sm:inline">
-                              · {formatDate(ep.published_at)}
+                          </button>
+
+                          <div className="w-12 h-14 sm:w-14 sm:h-16 rounded-lg overflow-hidden bg-muted flex-shrink-0 border border-border relative">
+                            <img
+                              src={ep.images?.[0] || item.cover || "/placeholder.svg"}
+                              alt={ep.title}
+                              loading="lazy"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                            <span className="absolute bottom-0 inset-x-0 bg-emerald-600 text-[9px] text-white text-center font-mono py-0.5 font-semibold">
+                              {ep.images?.length ? `${ep.images.length} págs` : "Oficial"}
                             </span>
                           </div>
 
-                          <h4 className="text-sm font-medium text-foreground tracking-tight truncate mt-0.5 group-hover:text-emerald-500 transition-colors">
-                            {ep.title}
-                          </h4>
-                          <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5 font-light">
-                            {ep.body || "Acompanhe este capítulo na íntegra com leitor vertical de alta performance."}
-                          </p>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-bold text-emerald-500">Capítulo {ep.number}</span>
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium border border-emerald-500/20">
+                                {ep.images?.length || 0} páginas reais
+                              </span>
+                              {progress?.episode_id === ep.id && (
+                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-primary/10 text-primary font-medium border border-primary/20">
+                                  Último Lido
+                                </span>
+                              )}
+                              <span className="text-[10px] text-muted-foreground/70 font-light hidden sm:inline">
+                                · {formatDate(ep.published_at)}
+                              </span>
+                            </div>
+
+                            <h4 className="text-sm font-medium text-foreground tracking-tight truncate mt-0.5 group-hover:text-emerald-500 transition-colors">
+                              {ep.title}
+                            </h4>
+                            <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5 font-light">
+                              {ep.body || "Acompanhe este capítulo na íntegra com leitor vertical de alta performance."}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 flex-shrink-0 self-end sm:self-center">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isThisDownloading}
+                            onClick={() => handleDownloadWebtoonEpisode(ep)}
+                            title={`Baixar Capítulo ${ep.number} em PDF (permite vários downloads ao mesmo tempo)`}
+                            className="rounded-full text-xs px-3.5 h-8 border-border hover:border-emerald-500/50 whitespace-nowrap shrink-0"
+                          >
+                            {isThisDownloading ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5 mr-1.5" />
+                            )}
+                            <span>{isThisDownloading ? "Baixando..." : "Baixar"}</span>
+                          </Button>
+                          <Button
+                            asChild
+                            size="sm"
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-xs px-5 h-8 shadow-soft whitespace-nowrap shrink-0"
+                          >
+                            <Link to={`/webtoon/${item.id}/ep/${ep.id}`}>
+                              Ler Agora
+                              <ArrowRight className="ml-1.5 h-3 w-3" />
+                            </Link>
+                          </Button>
                         </div>
                       </div>
-
-                      <div className="flex items-center justify-end gap-2 flex-shrink-0 self-end sm:self-center">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={Boolean(downloadingEpId)}
-                          onClick={() => handleDownloadWebtoonEpisode(ep)}
-                          title={`Baixar Capítulo ${ep.number} em PDF`}
-                          className="rounded-full text-xs px-3.5 h-8 border-border hover:border-emerald-500/50 whitespace-nowrap shrink-0"
-                        >
-                          {downloadingEpId === ep.id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                          ) : (
-                            <Download className="h-3.5 w-3.5 mr-1.5" />
-                          )}
-                          <span>Baixar</span>
-                        </Button>
-                        <Button
-                          asChild
-                          size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-xs px-5 h-8 shadow-soft whitespace-nowrap shrink-0"
-                        >
-                          <Link to={`/webtoon/${item.id}/ep/${ep.id}`}>
-                            Ler Agora
-                            <ArrowRight className="ml-1.5 h-3 w-3" />
-                          </Link>
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </>
             ) : (

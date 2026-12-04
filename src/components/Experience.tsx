@@ -6,12 +6,12 @@ const features = [
   {
     icon: BookOpen,
     title: "Leitura no navegador",
-    description: "Abra qualquer livro comprado e leia capítulo a capítulo, sem instalar nada",
+    description: "Abra qualquer livro do catálogo gratuito e leia capítulo a capítulo, sem instalar nada",
   },
   {
     icon: Bookmark,
-    title: "Capítulos gratuitos",
-    description: "Experimente o começo de cada obra antes de reservar o acesso completo",
+    title: "Acesso 100% gratuito",
+    description: "Leia capítulos completos, obras em domínio público e guias analíticos sem reservas nem pagamentos",
   },
   {
     icon: Newspaper,

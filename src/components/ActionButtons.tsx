@@ -1,15 +1,13 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ArrowRight, Download, Headphones, Share2, ShoppingCart } from "lucide-react";
+import { ArrowRight, Download, Headphones, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "./ui/button";
 import SaveButton from "./SaveButton";
 import ShareDialog from "./ShareDialog";
 import type { Content } from "@/hooks/useContents";
 import { useTrackInteraction } from "@/hooks/useContents";
-import { useCheckout } from "@/hooks/useCheckout";
-import { useOwnsContent } from "@/hooks/usePurchases";
 import { downloadRealBook } from "@/lib/mediaDownloaders";
 import { notifyDownloadError, notifyDownloadSuccess } from "@/lib/downloadNotifications";
 
@@ -21,14 +19,11 @@ interface ActionButtonsProps {
   readLabel?: string;
 }
 
-/** Ler / Comprar / Ouvir / Download / Partilhar / Salvar */
+/** Ler / Ouvir / Download / Partilhar / Salvar */
 const ActionButtons = ({ item, readHref, readLabel = "Ler agora" }: ActionButtonsProps) => {
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const track = useTrackInteraction();
-  const { checkout, isPending } = useCheckout();
-  const { data: owned } = useOwnsContent(item.id);
-  const isPaid = item.price_cents > 0;
 
   const handleOpenShare = () => {
     setIsShareOpen(true);
@@ -48,19 +43,6 @@ const ActionButtons = ({ item, readHref, readLabel = "Ler agora" }: ActionButton
           </Link>
         </Button>
       </motion.div>
-
-      {isPaid && !owned && (
-        <motion.div {...tapProps}>
-          <Button
-            disabled={isPending}
-            onClick={() => checkout(item.id)}
-            className="w-full rounded-md text-[11px] uppercase tracking-wider font-normal"
-          >
-            <ShoppingCart className="mr-2 h-3 w-3" />
-            {isPending ? "A abrir pagamento…" : "Comprar"}
-          </Button>
-        </motion.div>
-      )}
 
       <div className="grid grid-cols-2 gap-2">
         <motion.div {...tapProps}>
@@ -84,10 +66,6 @@ const ActionButtons = ({ item, readHref, readLabel = "Ler agora" }: ActionButton
             className="rounded-md text-[11px] uppercase tracking-wider font-normal w-full"
             onClick={async () => {
               track(item.id, "download");
-              if (isPaid && !owned) {
-                toast.info("Disponível após a compra");
-                return;
-              }
               setIsDownloading(true);
               try {
                 const entry = await downloadRealBook({

@@ -22,7 +22,7 @@ import { NEWS_CATEGORIES } from "@/lib/news";
 
 const MAIN_PAGES = [
   { path: "/", title: "Página Inicial", desc: "Apresentação geral, livros em destaque e últimas notícias." },
-  { path: "/livros", title: "Catálogo de Livros Digitais", desc: "Bestsellers modernos, didáticos para o ENEM e artigos científicos." },
+  { path: "/livros", title: "Catálogo de Livros Digitais", desc: "Guias analíticos, clássicos em domínio público, didáticos e artigos científicos." },
   { path: "/webtoons", title: "Webtoons & Comics", desc: "Séries ilustradas em formato scroll com alta resolução." },
   { path: "/animes", title: "Portal de Animes", desc: "Fichas completas, episódios, trailers e leitura de mangás vinculados." },
   { path: "/cinema", title: "Cinema & Séries", desc: "Catálogo de filmes e séries com player imersivo, temporadas e alta definição." },
@@ -139,7 +139,7 @@ const SiteMapPage = () => {
         <section className="mb-14">
           <h2 className="text-xl font-normal text-foreground mb-5 flex items-center gap-2">
             <BookOpen className="h-5 w-5 text-primary" />
-            Obras e Bestsellers Modernos
+            Guias Analíticos &amp; Obras de Referência
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {CANONICAL_BOOKS.map((book) => (

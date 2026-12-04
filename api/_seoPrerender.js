@@ -13,7 +13,7 @@ const DEFAULT_OG_IMAGE_PATH = '/og-wotho-home.jpg';
 const BOOKS_OG_IMAGE_PATH = '/og-livros.jpg';
 
 const BOT_USER_AGENT_RE =
-  /(googlebot|googlebot-video|googlebot-image|googlebot-news|google-inspectiontool|adsbot-google|mediapartners-google|storebot-google|googleother|googleproducer|google-read-aloud|bingbot|bingpreview|msnbot|adidxbot|slurp|duckduckbot|applebot|applebot-extended|oai-searchbot|chatgpt-user|gptbot|claudebot|perplexitybot|yandex|baiduspider|sogou|exabot|facebookexternalhit|facebot|meta-external|instagram|threads|twitterbot|linkedinbot|whatsapp|slackbot|telegrambot|discordbot|pinterest|redditbot|viber|line\/|snapchat|skypeuripreview|vkshare|embedly|iframely|cardyb|bluesky|mastodon|tumblr|flipboard|tiktok|bytespider|bitlybot|outbrain|quora|w3c_validator|screaming frog|ahrefsbot|semrushbot|mj12bot|petalbot|curl\/)/i;
+  /(googlebot|googlebot-video|googlebot-image|googlebot-news|google-inspectiontool|storebot-google|googleother|googleproducer|google-read-aloud|bingbot|bingpreview|msnbot|adidxbot|slurp|duckduckbot|applebot|applebot-extended|oai-searchbot|chatgpt-user|gptbot|claudebot|perplexitybot|yandex|baiduspider|sogou|exabot|facebookexternalhit|facebot|meta-external|instagram|threads|twitterbot|linkedinbot|whatsapp|slackbot|telegrambot|discordbot|pinterest|redditbot|viber|line\/|snapchat|skypeuripreview|vkshare|embedly|iframely|cardyb|bluesky|mastodon|tumblr|flipboard|tiktok|bytespider|bitlybot|outbrain|quora|w3c_validator|screaming frog|ahrefsbot|semrushbot|mj12bot|petalbot|curl\/)/i;
 
 export function resolvePermanentRedirect(rawPathname) {
   let pathname = String(rawPathname || '/').split('?')[0];
@@ -443,7 +443,7 @@ const STATIC_PAGE_META = {
   '/livros': {
     title: 'Biblioteca de Livros Digitais no Navegador — Wotho',
     description:
-      'Leia bestsellers modernos, filosofia, clássicos universais, conteúdos do ENEM e artigos científicos completos diretamente no navegador na Wotho.',
+      'Leia resumos analíticos e guias de estudo, filosofia, clássicos em domínio público, conteúdos educacionais e artigos científicos diretamente no navegador na Wotho.',
     h1: 'Biblioteca de Livros Digitais, ENEM & Artigos Científicos',
     schemaType: 'CollectionPage',
     breadcrumbName: 'Livros',
@@ -506,21 +506,21 @@ const STATIC_PAGE_META = {
     schemaType: 'AboutPage',
     breadcrumbName: 'Sobre',
     bodyParagraphs: [
-      'A Wotho nasceu com a missão de democratizar o acesso à leitura literária, ao conhecimento científico, à preparação educacional para o ENEM e ao jornalismo internacional em língua portuguesa.',
-      'Reunimos em um único ecossistema editorial uma biblioteca digital de obras clássicas e acadêmicas, um portal de notícias com cobertura analítica diária e guias culturais de cinema, animes e quadrinhos digitais.',
-      'Todo o conteúdo informativo e literário público pode ser consultado gratuitamente, respeitando os direitos autorais, a Lei Geral de Proteção de Dados (LGPD), o Regulamento Geral sobre a Proteção de Dados (RGPD) e os padrões internacionais de qualidade editorial.',
+      'A Wotho é um projeto editorial e cultural independente, criado e mantido por Miguel dos Santos António a partir de Malanje, Angola, dedicado à leitura literária, ao conhecimento científico e à informação em língua portuguesa.',
+      'Reunimos em um único ecossistema editorial uma biblioteca digital de obras clássicas e acadêmicas, um portal de notícias e guias culturais de cinema, animes e quadrinhos digitais.',
+      'Todo o conteúdo informativo e literário público pode ser consultado gratuitamente, respeitando os direitos autorais e as diretrizes internacionais de proteção de dados e qualidade editorial.',
     ],
   },
   '/contato': {
     title: 'Contato e Atendimento — Wotho',
     description:
-      'Entre em contato com a equipe da Wotho para dúvidas, sugestões de obras, pautas jornalísticas, parcerias editoriais ou suporte.',
+      'Entre em contato com a administração da Wotho para dúvidas, sugestões de obras, correções ou suporte.',
     h1: 'Contato e Atendimento',
     schemaType: 'ContactPage',
     breadcrumbName: 'Contato',
     bodyParagraphs: [
-      'A equipe editorial e de suporte técnico da Wotho está à disposição para atender leitores, autores, pesquisadores, instituições de ensino e parceiros comerciais.',
-      'Canais oficiais de atendimento: envie sua mensagem pelo formulário de contato em nossa página ou diretamente pelo e-mail institucional contato@wotho.vercel.app. Nosso horário de atendimento é de segunda a sexta-feira, das 9h às 18h (horário de Brasília), com prazo médio de resposta de até 24 horas úteis.',
+      'A administração editorial da Wotho (Miguel dos Santos António — Malanje, Angola) está à disposição para atender leitores, autores e solicitações de revisão.',
+      'Canais oficiais de atendimento: envie sua mensagem pelo formulário de contato em nossa página ou diretamente para o e-mail oficial memenational172@gmail.com.',
     ],
   },
   '/mapa-do-site': {
@@ -544,7 +544,7 @@ const STATIC_PAGE_META = {
     bodyParagraphs: [
       'Estes Termos e Condições de Uso regulam o acesso e a utilização da plataforma Wotho (https://wotho.vercel.app/). Ao navegar em nosso portal, o utilizador concorda integralmente com as normas editoriais, legais e de segurança aqui estabelecidas.',
       'Acesso Público e Gratuito: O catálogo editorial, literário, jornalístico e educacional da Wotho é disponibilizado de forma aberta e gratuita para consulta e leitura diretamente no navegador, sem exigência de cadastro ou login obrigatório.',
-      'Propriedade Intelectual e Direitos Autorais: O acervo literário da Wotho compreende obras em domínio público nos termos da Lei nº 9.610/1998, conteúdos educacionais originais preparatórios para o ENEM, resenhas críticas autorais e artigos científicos sob licenças abertas. Eventuais solicitações de revisão de direitos autorais (DMCA) são atendidas prioritariamente pelo e-mail contato@wotho.vercel.app.',
+      'Propriedade Intelectual e Direitos Autorais: O acervo literário da Wotho compreende obras em domínio público nos termos da Lei nº 9.610/1998, conteúdos educacionais originais preparatórios para o ENEM, resenhas críticas autorais e artigos científicos sob licenças abertas. Eventuais solicitações de revisão de direitos autorais (DMCA) são atendidas pelo e-mail memenational172@gmail.com.',
       'Conformidade Publicitária (Google AdSense): Para manter a gratuidade da plataforma, a Wotho exibe anúncios geridos pelo Google AdSense em conformidade com as Better Ads Standards. É estritamente proibido gerar cliques artificiais, utilizar robôs de tráfego ou manipular impressões publicitárias.',
     ],
   },
@@ -559,7 +559,7 @@ const STATIC_PAGE_META = {
       'A Wotho (https://wotho.vercel.app/) preza pela transparência, segurança e proteção dos dados pessoais de todos os seus leitores e visitantes, atuando em estrita conformidade com a Lei Geral de Proteção de Dados Pessoais do Brasil (LGPD — Lei nº 13.709/2018), o Regulamento Geral sobre a Proteção de Dados da União Europeia (RGPD — Regulamento UE 2016/679) e as Políticas do Programa Google AdSense.',
       'Publicidade Google AdSense e Cookie DoubleClick DART: O Google, como fornecedor terceirizado, utiliza cookies para exibir anúncios na Wotho. Com o cookie DART e identificadores equivalentes, o Google e os seus parceiros podem exibir anúncios personalizados com base nas visitas realizadas pelo utilizador à Wotho e a outros sites na Internet.',
       'Como Desativar Cookies de Publicidade Personalizada (Opt-Out): Os utilizadores podem desativar o uso do cookie DART e a personalização de anúncios a qualquer momento acedendo às Configurações de Anúncios do Google (https://adssettings.google.com), à página de políticas de publicidade do Google (https://policies.google.com/technologies/ads) ou ao portal YourAdChoices (https://www.aboutads.info/choices/).',
-      'Direitos do Titular e Contato do Encarregado (DPO): O utilizador tem direito de solicitar confirmação de tratamento, acesso, correção, anonimização ou eliminação de dados pessoais, bem como revogar o consentimento de cookies a qualquer momento. Para exercer seus direitos, entre em contato pelo e-mail contato@wotho.vercel.app.',
+      'Direitos do Titular e Contato do Encarregado (DPO): O utilizador tem direito de solicitar confirmação de tratamento, acesso, correção, anonimização ou eliminação de dados pessoais, bem como revogar o consentimento de cookies a qualquer momento. Para exercer seus direitos, entre em contato pelo e-mail memenational172@gmail.com.',
     ],
   },
 };
@@ -1626,7 +1626,7 @@ function renderSemanticBotShell(seo, origin = DEFAULT_ORIGIN) {
   </main>
   <footer data-nosnippet style="border-top:1px solid rgba(255,255,255,0.12);padding:40px 24px;font-size:12px;color:rgba(250,250,250,0.6);">
     <div style="max-width:1120px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;">
-      <p style="margin:0;">&copy; 2026 Wotho — Livros Digitais, Notícias Globais, Streaming e Webtoons. Todos os direitos reservados.</p>
+      <p style="margin:0;">&copy; 2026 Wotho — Miguel dos Santos António (Malanje, Angola). Todos os direitos reservados.</p>
       <nav aria-label="Links Institucionais e Legais" style="display:flex;flex-wrap:wrap;gap:14px;">
         <a href="/sobre" style="color:rgba(250,250,250,0.75);text-decoration:none;">Sobre a Wotho</a>
         <a href="/contato" style="color:rgba(250,250,250,0.75);text-decoration:none;">Contato</a>

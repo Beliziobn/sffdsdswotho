@@ -930,37 +930,90 @@ function normalizeMimeType(raw?: string, fallback = "application/octet-stream"):
   return clean;
 }
 
-function triggerBrowserFileDownload(blob: Blob, fileName: string): void {
-  if (typeof window === "undefined" || typeof document === "undefined") return;
-  const blobUrl = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = blobUrl;
-  link.download = fileName;
-  link.rel = "noopener";
-  link.style.display = "none";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  // Keep blob URL alive for 10 minutes so slow/large disk writes & mobile DownloadManagers are never interrupted mid-transfer
-  const cleanup = () => {
-    try {
-      URL.revokeObjectURL(blobUrl);
-    } catch {}
-  };
-  window.setTimeout(cleanup, 10 * 60 * 1000);
-  window.addEventListener("pagehide", cleanup, { once: true });
+let lastBrowserDownloadClickAt = 0;
+const BROWSER_DOWNLOAD_STAGGER_MS = 260;
+
+function scheduleBrowserDownloadAction(fn: () => void): void {
+  if (typeof window === "undefined") return;
+  const now = Date.now();
+  const nextAt = Math.max(now, lastBrowserDownloadClickAt + BROWSER_DOWNLOAD_STAGGER_MS);
+  lastBrowserDownloadClickAt = nextAt;
+  const delay = Math.max(0, nextAt - now);
+  if (delay === 0) {
+    fn();
+  } else {
+    window.setTimeout(fn, delay);
+  }
 }
 
-function triggerDirectHttpDownload(url: string, fileName: string): void {
+export function triggerBrowserFileDownload(blob: Blob, fileName: string): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.rel = "noopener";
-  link.style.display = "none";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  scheduleBrowserDownloadAction(() => {
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = fileName;
+    link.rel = "noopener";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    // Keep blob URL alive for 10 minutes so slow/large disk writes & mobile DownloadManagers are never interrupted mid-transfer
+    const cleanup = () => {
+      try {
+        URL.revokeObjectURL(blobUrl);
+      } catch {}
+    };
+    window.setTimeout(cleanup, 10 * 60 * 1000);
+    window.addEventListener("pagehide", cleanup, { once: true });
+  });
+}
+
+export function triggerDirectHttpDownload(url: string, fileName: string): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  scheduleBrowserDownloadAction(() => {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.rel = "noopener";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  });
+}
+
+export async function runConcurrentBatchDownloads<T, R = UserDownloadEntry>(
+  items: T[],
+  worker: (item: T, index: number) => Promise<R>,
+  options?: {
+    concurrency?: number;
+    onItemSuccess?: (result: R, item: T, index: number) => void;
+    onItemError?: (error: unknown, item: T, index: number) => void;
+  }
+): Promise<{ succeeded: R[]; failedCount: number }> {
+  const concurrency = Math.max(1, Math.min(6, options?.concurrency ?? 3));
+  const succeeded: R[] = [];
+  let failedCount = 0;
+  let cursor = 0;
+
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      const currentItem = items[idx];
+      try {
+        const res = await worker(currentItem, idx);
+        succeeded.push(res);
+        options?.onItemSuccess?.(res, currentItem, idx);
+      } catch (err) {
+        failedCount++;
+        options?.onItemError?.(err, currentItem, idx);
+      }
+    }
+  });
+
+  await Promise.all(runners);
+  return { succeeded, failedCount };
 }
 
 export async function readResponseWithProgress(
@@ -1212,7 +1265,8 @@ export async function executeTrackedDownload(
     progressStage: "connecting",
   };
 
-  safeWriteDownloads([pendingEntry, ...existingList.filter((e) => e.id !== downloadId)]);
+  const latestBeforeInsert = safeReadDownloads();
+  safeWriteDownloads([pendingEntry, ...latestBeforeInsert.filter((e) => e.id !== downloadId)]);
   emitDownloadsUpdated();
 
   try {

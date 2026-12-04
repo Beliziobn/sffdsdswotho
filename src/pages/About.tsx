@@ -53,7 +53,7 @@ const PILLARS = [
     icon: BookOpen,
     title: "Biblioteca Digital no Navegador",
     description:
-      "Acesso instantâneo a bestsellers contemporâneos de desenvolvimento pessoal, clássicos universais em texto integral, material didático completo para o ENEM e artigos científicos de fronteira.",
+      "Acesso a resumos analíticos e guias de estudo de obras contemporâneas, clássicos em domínio público, material didático educacional e artigos científicos.",
     href: "/livros",
     actionLabel: "Ver Catálogo",
     accent: "text-rose-400 bg-rose-500/10 border-rose-500/20",
@@ -124,9 +124,9 @@ export const About = () => {
             </h1>
 
             <p className="text-base sm:text-lg text-zinc-300 font-light leading-relaxed max-w-2xl mx-auto">
-              A <strong>Wotho</strong> nasceu com o propósito de conectar mentes curiosas ao melhor da cultura mundial. 
-              Unimos em um só ambiente o streaming de animes, quadrinhos verticais (webtoons), cinema e séries, jornalismo atualizado 
-              e um acervo robusto de livros digitais para ler online no navegador.
+              A <strong>Wotho</strong> é um projeto editorial e cultural independente, criado e mantido por{" "}
+              <strong>Miguel dos Santos António</strong> a partir de Malanje, Angola, para reunir livros digitais
+              no navegador, jornalismo informativo, webtoons, animes e cinema em língua portuguesa.
             </p>
 
             <div className="flex items-center justify-center gap-4 pt-4 flex-wrap">
@@ -220,10 +220,10 @@ export const About = () => {
       <section className="py-20 container mx-auto px-6 lg:px-12 text-center">
         <div className="max-w-2xl mx-auto space-y-6">
           <h3 className="text-2xl sm:text-3xl font-light text-foreground tracking-tight">
-            Quer falar com a equipe ou sugerir conteúdos?
+            Quer entrar em contacto ou sugerir conteúdos?
           </h3>
           <p className="text-sm text-muted-foreground font-light">
-            Estamos sempre abertos a sugestões de obras, feedback sobre a plataforma e propostas de parcerias editoriais.
+            Estamos abertos a sugestões de obras, feedback técnico sobre a plataforma e correções editoriais.
           </p>
           <div className="flex items-center justify-center gap-4 pt-2">
             <Button asChild className="rounded-full px-6 text-xs uppercase tracking-wider">
@@ -255,6 +255,15 @@ export const About = () => {
               name: "Wotho",
               url: "https://wotho.vercel.app/",
               logo: "https://wotho.vercel.app/favicon-512x512.png",
+              founder: {
+                "@type": "Person",
+                "name": "Miguel dos Santos António",
+              },
+              address: {
+                "@type": "PostalAddress",
+                addressLocality: "Malanje",
+                addressCountry: "AO",
+              },
             },
           }),
         }}

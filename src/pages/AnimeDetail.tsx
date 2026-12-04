@@ -48,8 +48,11 @@ import {
   LayoutGrid,
   Film,
   Check,
+  CheckSquare,
+  Square,
 } from "lucide-react";
 import { downloadRealAnimeEpisode, downloadRealMangaChapter } from "@/lib/mediaDownloaders";
+import { runConcurrentBatchDownloads } from "@/lib/downloadsStore";
 import { toast } from "sonner";
 import ShareDialog from "@/components/ShareDialog";
 import {
@@ -120,7 +123,10 @@ export const AnimeDetail = () => {
   const [playerAnime, setPlayerAnime] = useState<Anime | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [selectedDubId, setSelectedDubId] = useState("ptbr:0");
-  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [downloadingKeys, setDownloadingKeys] = useState<string[]>([]);
+  const [selectedBatchEpisodes, setSelectedBatchEpisodes] = useState<number[]>([]);
+  const [selectedBatchChapters, setSelectedBatchChapters] = useState<string[]>([]);
+  const [isBatchDownloading, setIsBatchDownloading] = useState(false);
 
   // Sync URL query params if navigated via Spotlight / Quick-Lens
   useEffect(() => {
@@ -466,13 +472,21 @@ export const AnimeDetail = () => {
     }, 60);
   };
 
-  const handleDownloadEpisode = async (ep: NonNullable<typeof activeEpisode>) => {
-    if (!anime || !activeSeason || downloadingKey) return;
+  const isKeyDownloading = (key: string) => downloadingKeys.includes(key);
+
+  const handleDownloadEpisode = async (
+    ep: NonNullable<typeof activeEpisode>,
+    silentToast = false
+  ) => {
+    if (!anime || !activeSeason) return;
     const key = `ep-${activeSeason.seasonNumber}-${ep.number}`;
-    setDownloadingKey(key);
-    const toastId = toast.loading(
-      `Baixando ${anime.title} · T${activeSeason.seasonNumber} Ep.${ep.number}...`
-    );
+    if (downloadingKeys.includes(key)) return;
+    setDownloadingKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    const toastId = silentToast
+      ? undefined
+      : toast.loading(
+          `Baixando ${anime.title} · T${activeSeason.seasonNumber} Ep.${ep.number}...`
+        );
     try {
       await downloadRealAnimeEpisode({
         anime,
@@ -480,55 +494,199 @@ export const AnimeDetail = () => {
         episode: ep,
         dubId: selectedDubId,
       });
-      toast.success("Episódio baixado e verificado (SHA-256 ✓).", {
-        description: "Disponível em Meu Perfil → Downloads.",
-        id: toastId,
-      });
+      if (!silentToast) {
+        toast.success("Episódio baixado e verificado (SHA-256 ✓).", {
+          description: "Disponível em Meu Perfil → Downloads.",
+          id: toastId,
+        });
+      }
     } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível baixar este episódio no momento.",
-        { id: toastId }
-      );
+      if (!silentToast) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível baixar este episódio no momento.",
+          { id: toastId }
+        );
+      } else {
+        throw err;
+      }
     } finally {
-      setDownloadingKey(null);
+      setDownloadingKeys((prev) => prev.filter((k) => k !== key));
     }
   };
 
-  const handleDownloadMangaChapter = async (ch: {
-    id: string;
-    number: string | number;
-    numericNumber?: number;
-    title: string;
-    chapterUrl?: string;
-    mangadexChapterId?: string;
-    pages?: string[];
-  }) => {
-    if (!anime || downloadingKey) return;
+  const toggleEpisodeBatchSelection = (epNum: number) => {
+    setSelectedBatchEpisodes((prev) =>
+      prev.includes(epNum) ? prev.filter((n) => n !== epNum) : [...prev, epNum]
+    );
+  };
+
+  const toggleSelectAllAnimeEpisodes = () => {
+    const allNums = filteredEpisodes.map((e) => e.number);
+    if (selectedBatchEpisodes.length === allNums.length && allNums.length > 0) {
+      setSelectedBatchEpisodes([]);
+    } else {
+      setSelectedBatchEpisodes(allNums);
+    }
+  };
+
+  const handleBatchDownloadAnimeEpisodes = async (
+    targetEps?: typeof filteredEpisodes
+  ) => {
+    if (!anime || !activeSeason) return;
+    const listToDownload =
+      targetEps ||
+      filteredEpisodes.filter((e) => selectedBatchEpisodes.includes(e.number));
+    if (listToDownload.length === 0) {
+      toast.info("Selecione pelo menos um episódio para baixar ao mesmo tempo.");
+      return;
+    }
+
+    setIsBatchDownloading(true);
+    const total = listToDownload.length;
+    const toastId = toast.loading(
+      `Baixando ${total} ${total === 1 ? "episódio" : "episódios"} simultaneamente (0/${total})...`
+    );
+    let completed = 0;
+
+    try {
+      const { succeeded, failedCount } = await runConcurrentBatchDownloads(
+        listToDownload,
+        async (ep) => {
+          await handleDownloadEpisode(ep, true);
+          completed++;
+          toast.loading(
+            `Baixando ${total} episódios simultaneamente (${completed}/${total})...`,
+            { id: toastId }
+          );
+          return ep;
+        },
+        { concurrency: 3 }
+      );
+      if (succeeded.length > 0) {
+        toast.success(
+          `${succeeded.length} ${succeeded.length === 1 ? "episódio baixado" : "episódios baixados"} com sucesso! Disponíveis em Meu Perfil → Downloads.`,
+          { id: toastId }
+        );
+        setSelectedBatchEpisodes([]);
+      } else if (failedCount > 0) {
+        toast.error("Não foi possível concluir o download em lote dos episódios.", {
+          id: toastId,
+        });
+      }
+    } finally {
+      setIsBatchDownloading(false);
+    }
+  };
+
+  const handleDownloadMangaChapter = async (
+    ch: {
+      id: string;
+      number: string | number;
+      numericNumber?: number;
+      title: string;
+      chapterUrl?: string;
+      mangadexChapterId?: string;
+      pages?: string[];
+    },
+    silentToast = false
+  ) => {
+    if (!anime) return;
     const key = `manga-${ch.id}`;
-    setDownloadingKey(key);
+    if (downloadingKeys.includes(key)) return;
+    setDownloadingKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
     const lang: "pt" | "en" | "ja" = mangaLangFilter === "en" ? "en" : "pt";
-    const toastId = toast.loading(`Compilando Mangá Cap. ${ch.number} em PDF...`);
+    const toastId = silentToast
+      ? undefined
+      : toast.loading(`Compilando Mangá Cap. ${ch.number} em PDF...`);
     try {
       await downloadRealMangaChapter({
         anime,
         chapter: ch,
         language: lang,
       });
-      toast.success("Capítulo de mangá baixado em PDF!", {
-        description: "Abra em Meu Perfil → Downloads.",
-        id: toastId,
-      });
+      if (!silentToast) {
+        toast.success("Capítulo de mangá baixado em PDF!", {
+          description: "Abra em Meu Perfil → Downloads.",
+          id: toastId,
+        });
+      }
     } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível baixar este capítulo no momento.",
-        { id: toastId }
-      );
+      if (!silentToast) {
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível baixar este capítulo no momento.",
+          { id: toastId }
+        );
+      } else {
+        throw err;
+      }
     } finally {
-      setDownloadingKey(null);
+      setDownloadingKeys((prev) => prev.filter((k) => k !== key));
+    }
+  };
+
+  const toggleMangaChapterSelection = (chId: string) => {
+    setSelectedBatchChapters((prev) =>
+      prev.includes(chId) ? prev.filter((id) => id !== chId) : [...prev, chId]
+    );
+  };
+
+  const handleBatchDownloadMangaChapters = async (
+    allChapters: Array<{
+      id: string;
+      number: string | number;
+      numericNumber?: number;
+      title: string;
+      raw: any;
+    }>,
+    downloadAll = false
+  ) => {
+    if (!anime) return;
+    const listToDownload = downloadAll
+      ? allChapters
+      : allChapters.filter((c) => selectedBatchChapters.includes(c.id));
+    if (listToDownload.length === 0) {
+      toast.info("Selecione pelo menos um capítulo para baixar em simultâneo.");
+      return;
+    }
+
+    setIsBatchDownloading(true);
+    const total = listToDownload.length;
+    const toastId = toast.loading(
+      `Baixando ${total} ${total === 1 ? "capítulo" : "capítulos"} em PDF simultaneamente (0/${total})...`
+    );
+    let completed = 0;
+
+    try {
+      const { succeeded, failedCount } = await runConcurrentBatchDownloads(
+        listToDownload,
+        async (item) => {
+          await handleDownloadMangaChapter(item.raw, true);
+          completed++;
+          toast.loading(
+            `Baixando ${total} capítulos em PDF simultaneamente (${completed}/${total})...`,
+            { id: toastId }
+          );
+          return item;
+        },
+        { concurrency: 3 }
+      );
+      if (succeeded.length > 0) {
+        toast.success(
+          `${succeeded.length} ${succeeded.length === 1 ? "capítulo baixado" : "capítulos baixados"} em PDF com sucesso!`,
+          { id: toastId }
+        );
+        setSelectedBatchChapters([]);
+      } else if (failedCount > 0) {
+        toast.error("Não foi possível concluir o download em lote dos capítulos.", {
+          id: toastId,
+        });
+      }
+    } finally {
+      setIsBatchDownloading(false);
     }
   };
 
@@ -789,14 +947,17 @@ export const AnimeDetail = () => {
                 {activeEpisode && activeSeason ? (
                   <button
                     type="button"
-                    disabled={Boolean(downloadingKey)}
+                    disabled={isKeyDownloading(
+                      `ep-${activeSeason.seasonNumber}-${activeEpisode.number}`
+                    )}
                     onClick={() => handleDownloadEpisode(activeEpisode)}
                     className="h-10 rounded-xl border border-border bg-card hover:bg-accent text-foreground flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
                     title={`Baixar T${activeSeason.seasonNumber}:Ep.${activeEpisode.number} (SHA-256 Verificado)`}
                     aria-label="Baixar Episódio"
                   >
-                    {downloadingKey ===
-                    `ep-${activeSeason.seasonNumber}-${activeEpisode.number}` ? (
+                    {isKeyDownloading(
+                      `ep-${activeSeason.seasonNumber}-${activeEpisode.number}`
+                    ) ? (
                       <Loader2 className="h-4 w-4 animate-spin text-primary" />
                     ) : (
                       <Download className="h-4 w-4" />
@@ -1132,11 +1293,76 @@ export const AnimeDetail = () => {
                     </div>
                   </div>
 
+                  {/* Multi-Episode Batch Download Toolbar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4 px-3.5 py-2.5 rounded-xl bg-secondary/50 border border-border">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={toggleSelectAllAnimeEpisodes}
+                        className="inline-flex items-center gap-2 text-xs font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
+                      >
+                        {selectedBatchEpisodes.length === filteredEpisodes.length &&
+                        filteredEpisodes.length > 0 ? (
+                          <CheckSquare className="h-4 w-4 text-primary" />
+                        ) : (
+                          <Square className="h-4 w-4 text-muted-foreground" />
+                        )}
+                        <span>
+                          {selectedBatchEpisodes.length === filteredEpisodes.length &&
+                          filteredEpisodes.length > 0
+                            ? "Desmarcar Todos"
+                            : `Selecionar Todos (${filteredEpisodes.length})`}
+                        </span>
+                      </button>
+
+                      {downloadingKeys.length > 0 && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-primary/10 border border-primary/25 text-[11px] font-medium text-primary">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          {downloadingKeys.length}{" "}
+                          {downloadingKeys.length === 1
+                            ? "download ativo"
+                            : "downloads simultâneos"}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedBatchEpisodes.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleBatchDownloadAnimeEpisodes()}
+                          disabled={isBatchDownloading}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          {isBatchDownloading ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" />
+                          )}
+                          <span>Baixar Selecionados ({selectedBatchEpisodes.length})</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleBatchDownloadAnimeEpisodes(filteredEpisodes)}
+                        disabled={isBatchDownloading || filteredEpisodes.length === 0}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-border bg-card hover:bg-accent disabled:opacity-50 text-foreground text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5 text-primary" />
+                        <span>Baixar Temporada ({filteredEpisodes.length})</span>
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Episode List / Compact Grid */}
                   {episodeDensity === "list" ? (
                     <div className="space-y-3">
                       {filteredEpisodes.map((ep) => {
                         const isActive = ep.number === activeEpisode.number;
+                        const epKey = `ep-${activeSeason?.seasonNumber || 1}-${ep.number}`;
+                        const isThisDownloading = isKeyDownloading(epKey);
+                        const isSelectedForBatch = selectedBatchEpisodes.includes(ep.number);
                         const epBridge = resolveCanonBridge(
                           anime,
                           "anime",
@@ -1153,30 +1379,50 @@ export const AnimeDetail = () => {
                             className={`group p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center gap-4 ${
                               isActive
                                 ? "bg-accent border-primary shadow-sm"
+                                : isSelectedForBatch
+                                ? "bg-primary/5 border-primary/40"
                                 : "bg-card border-border hover:bg-accent/40"
                             }`}
                           >
-                            <div className="relative w-full sm:w-40 aspect-video rounded-lg overflow-hidden shrink-0 bg-secondary">
-                              <img
-                                src={ep.thumbnail}
-                                alt={cleanTitle}
-                                loading="lazy"
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              />
-                              <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                                <div
-                                  className={`h-8 w-8 rounded-full flex items-center justify-center ${
-                                    isActive
-                                      ? "bg-primary text-white"
-                                      : "bg-white/85 text-neutral-900 group-hover:bg-primary group-hover:text-white"
-                                  } transition-colors`}
-                                >
-                                  <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
+                            <div className="flex items-center gap-3 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleEpisodeBatchSelection(ep.number);
+                                }}
+                                title={`Selecionar Episódio ${ep.number} para download simultâneo`}
+                                className="p-1 text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                              >
+                                {isSelectedForBatch ? (
+                                  <CheckSquare className="h-4 w-4 text-primary" />
+                                ) : (
+                                  <Square className="h-4 w-4" />
+                                )}
+                              </button>
+
+                              <div className="relative w-full sm:w-40 aspect-video rounded-lg overflow-hidden shrink-0 bg-secondary">
+                                <img
+                                  src={ep.thumbnail}
+                                  alt={cleanTitle}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                />
+                                <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                                  <div
+                                    className={`h-8 w-8 rounded-full flex items-center justify-center ${
+                                      isActive
+                                        ? "bg-primary text-white"
+                                        : "bg-white/85 text-neutral-900 group-hover:bg-primary group-hover:text-white"
+                                    } transition-colors`}
+                                  >
+                                    <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
+                                  </div>
                                 </div>
+                                <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/80 text-[10px] text-white font-mono tabular-nums">
+                                  {ep.duration}
+                                </span>
                               </div>
-                              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/80 text-[10px] text-white font-mono tabular-nums">
-                                {ep.duration}
-                              </span>
                             </div>
 
                             <div className="flex-1 min-w-0">
@@ -1213,21 +1459,20 @@ export const AnimeDetail = () => {
                             <div className="sm:self-center flex items-center gap-2 shrink-0">
                               <button
                                 type="button"
-                                disabled={Boolean(downloadingKey)}
+                                disabled={isThisDownloading}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleDownloadEpisode(ep);
                                 }}
-                                title={`Baixar T${ep.seasonNumber}:Ep.${ep.number} · Integridade SHA-256 verificada`}
+                                title={`Baixar T${ep.seasonNumber}:Ep.${ep.number} (permite vários downloads ao mesmo tempo)`}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-accent text-foreground text-xs font-medium transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                               >
-                                {downloadingKey ===
-                                `ep-${activeSeason.seasonNumber}-${ep.number}` ? (
+                                {isThisDownloading ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
                                   <Download className="h-3.5 w-3.5" />
                                 )}
-                                <span>Baixar</span>
+                                <span>{isThisDownloading ? "Baixando..." : "Baixar"}</span>
                               </button>
                               <button
                                 type="button"
@@ -1249,6 +1494,9 @@ export const AnimeDetail = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                       {filteredEpisodes.map((ep) => {
                         const isActive = ep.number === activeEpisode.number;
+                        const epKey = `ep-${activeSeason?.seasonNumber || 1}-${ep.number}`;
+                        const isThisDownloading = isKeyDownloading(epKey);
+                        const isSelectedForBatch = selectedBatchEpisodes.includes(ep.number);
                         const epBridge = resolveCanonBridge(
                           anime,
                           "anime",
@@ -1263,6 +1511,8 @@ export const AnimeDetail = () => {
                             className={`group p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
                               isActive
                                 ? "bg-accent border-primary shadow-sm"
+                                : isSelectedForBatch
+                                ? "bg-primary/5 border-primary/40"
                                 : "bg-card border-border hover:bg-accent/40"
                             }`}
                           >
@@ -1274,6 +1524,21 @@ export const AnimeDetail = () => {
                                   loading="lazy"
                                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                 />
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleEpisodeBatchSelection(ep.number);
+                                  }}
+                                  title="Selecionar episódio para download múltiplo"
+                                  className="absolute top-1.5 right-1.5 p-1 rounded bg-black/75 text-white hover:text-primary transition-colors cursor-pointer"
+                                >
+                                  {isSelectedForBatch ? (
+                                    <CheckSquare className="h-3.5 w-3.5 text-primary" />
+                                  ) : (
+                                    <Square className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
                                 <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/80 text-[10px] text-white font-mono tabular-nums">
                                   {ep.duration}
                                 </span>
@@ -1297,16 +1562,20 @@ export const AnimeDetail = () => {
                             <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-border/60">
                               <button
                                 type="button"
-                                disabled={Boolean(downloadingKey)}
+                                disabled={isThisDownloading}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleDownloadEpisode(ep);
                                 }}
                                 title="Baixar episódio"
-                                className="text-[11px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1 cursor-pointer"
+                                className="text-[11px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                               >
-                                <Download className="h-3 w-3" />
-                                <span>Baixar</span>
+                                {isThisDownloading ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Download className="h-3 w-3" />
+                                )}
+                                <span>{isThisDownloading ? "Baixando..." : "Baixar"}</span>
                               </button>
                               <span
                                 className={`text-[11px] font-semibold ${
@@ -1430,104 +1699,196 @@ export const AnimeDetail = () => {
                   {isLoadingChapters && onlineChapters.length === 0 ? (
                     <ChapterListSkeleton count={9} />
                   ) : (
-                    <div className="space-y-2.5">
-                      {(onlineChapters.length > 0
-                        ? onlineChapters.map((chapter) => ({
-                            id: chapter.id,
-                            number: chapter.number,
-                            numericNumber: chapter.numericNumber,
-                            title: chapter.title,
-                            subtitle: `${chapter.scanlationGroup}${
-                              chapter.pagesCount > 0 ? ` · ${chapter.pagesCount} págs` : ""
-                            } · ${chapter.publishAt}`,
-                            langTag: chapter.translatedLanguage.toUpperCase(),
-                            raw: chapter,
-                          }))
-                        : (anime.manga?.chapters || []).map((chapter) => ({
-                            id: chapter.id,
-                            number: chapter.number,
-                            numericNumber: chapter.number,
-                            title: chapter.title,
-                            subtitle: `${chapter.description} · ${chapter.pagesCount} págs`,
-                            langTag: "PT-BR",
-                            raw: chapter,
-                          }))
-                      ).map((item) => {
-                        const reverseBridge = resolveCanonBridge(
-                          anime,
-                          "manga",
-                          item.numericNumber
-                        );
-                        return (
-                          <div
-                            key={item.id}
-                            className="p-4 rounded-xl border border-border bg-card hover:bg-accent/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
-                          >
-                            <div className="flex items-center gap-4 min-w-0">
-                              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0 font-mono font-semibold text-sm tabular-nums">
-                                #{item.number}
-                              </div>
+                    (() => {
+                      const resolvedChapters =
+                        onlineChapters.length > 0
+                          ? onlineChapters.map((chapter) => ({
+                              id: chapter.id,
+                              number: chapter.number,
+                              numericNumber: chapter.numericNumber,
+                              title: chapter.title,
+                              subtitle: `${chapter.scanlationGroup}${
+                                chapter.pagesCount > 0 ? ` · ${chapter.pagesCount} págs` : ""
+                              } · ${chapter.publishAt}`,
+                              langTag: chapter.translatedLanguage.toUpperCase(),
+                              raw: chapter,
+                            }))
+                          : (anime.manga?.chapters || []).map((chapter) => ({
+                              id: chapter.id,
+                              number: chapter.number,
+                              numericNumber: chapter.number,
+                              title: chapter.title,
+                              subtitle: `${chapter.description} · ${chapter.pagesCount} págs`,
+                              langTag: "PT-BR",
+                              raw: chapter,
+                            }));
 
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                                  <h4 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">
-                                    {item.title}
-                                  </h4>
-                                  <span className="text-[11px] text-muted-foreground tabular-nums">
-                                    · {item.langTag}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-muted-foreground line-clamp-1">
-                                  {item.subtitle}
-                                </p>
-                              </div>
-                            </div>
+                      const allChaptersSelected =
+                        resolvedChapters.length > 0 &&
+                        selectedBatchChapters.length === resolvedChapters.length;
 
-                            <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
-                              {reverseBridge.supported && (
+                      return (
+                        <div className="space-y-3">
+                          {/* Multi-Chapter Batch Download Bar */}
+                          <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-secondary/50 border border-border">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (allChaptersSelected) {
+                                  setSelectedBatchChapters([]);
+                                } else {
+                                  setSelectedBatchChapters(resolvedChapters.map((c) => c.id));
+                                }
+                              }}
+                              className="inline-flex items-center gap-2 text-xs font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
+                            >
+                              {allChaptersSelected ? (
+                                <CheckSquare className="h-4 w-4 text-primary" />
+                              ) : (
+                                <Square className="h-4 w-4 text-muted-foreground" />
+                              )}
+                              <span>
+                                {allChaptersSelected
+                                  ? "Desmarcar Todos"
+                                  : `Selecionar Todos (${resolvedChapters.length})`}
+                              </span>
+                            </button>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {selectedBatchChapters.length > 0 && (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    handleSelectEpisodeAndScroll(
-                                      reverseBridge.targetEpisode,
-                                      reverseBridge.targetSeason
-                                    )
+                                    handleBatchDownloadMangaChapters(resolvedChapters, false)
                                   }
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors whitespace-nowrap cursor-pointer tabular-nums"
-                                  title={`Assistir episódio correspondente (${reverseBridge.equivSpan})`}
+                                  disabled={isBatchDownloading}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer"
                                 >
-                                  <ArrowLeftRight className="h-3 w-3 text-primary" />
-                                  <span>{reverseBridge.equivSpan}</span>
+                                  {isBatchDownloading ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Download className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>
+                                    Baixar Selecionados ({selectedBatchChapters.length}) em PDF
+                                  </span>
                                 </button>
                               )}
 
                               <button
                                 type="button"
-                                disabled={Boolean(downloadingKey)}
-                                onClick={() => handleDownloadMangaChapter(item.raw)}
-                                title={`Baixar Capítulo ${item.number} em PDF`}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-accent text-foreground text-xs font-medium transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                onClick={() =>
+                                  handleBatchDownloadMangaChapters(resolvedChapters, true)
+                                }
+                                disabled={isBatchDownloading || resolvedChapters.length === 0}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-border bg-card hover:bg-accent disabled:opacity-50 text-foreground text-xs font-medium transition-colors cursor-pointer"
                               >
-                                {downloadingKey === `manga-${item.id}` ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Download className="h-3.5 w-3.5" />
-                                )}
-                                <span>PDF</span>
+                                <Download className="h-3.5 w-3.5 text-primary" />
+                                <span>Baixar Todos ({resolvedChapters.length}) em PDF</span>
                               </button>
-
-                              <Link
-                                to={`/animes/${anime.id}/manga/${encodeURIComponent(item.id)}`}
-                                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-colors whitespace-nowrap"
-                              >
-                                <span>Ler</span>
-                                <ArrowRight className="h-3.5 w-3.5" />
-                              </Link>
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
+
+                          <div className="space-y-2.5">
+                            {resolvedChapters.map((item) => {
+                              const reverseBridge = resolveCanonBridge(
+                                anime,
+                                "manga",
+                                item.numericNumber
+                              );
+                              const chKey = `manga-${item.id}`;
+                              const isThisDownloading = isKeyDownloading(chKey);
+                              const isSelectedForBatch = selectedBatchChapters.includes(item.id);
+                              return (
+                                <div
+                                  key={item.id}
+                                  className={`p-4 rounded-xl border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 group ${
+                                    isSelectedForBatch
+                                      ? "bg-primary/5 border-primary/40"
+                                      : "border-border bg-card hover:bg-accent/40"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-3.5 min-w-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleMangaChapterSelection(item.id)}
+                                      title={`Selecionar Capítulo ${item.number} para download simultâneo`}
+                                      className="p-1 text-muted-foreground hover:text-primary transition-colors cursor-pointer shrink-0"
+                                    >
+                                      {isSelectedForBatch ? (
+                                        <CheckSquare className="h-4 w-4 text-primary" />
+                                      ) : (
+                                        <Square className="h-4 w-4" />
+                                      )}
+                                    </button>
+
+                                    <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0 font-mono font-semibold text-sm tabular-nums">
+                                      #{item.number}
+                                    </div>
+
+                                    <div className="min-w-0">
+                                      <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                                        <h4 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">
+                                          {item.title}
+                                        </h4>
+                                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                                          · {item.langTag}
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-muted-foreground line-clamp-1">
+                                        {item.subtitle}
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
+                                    {reverseBridge.supported && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleSelectEpisodeAndScroll(
+                                            reverseBridge.targetEpisode,
+                                            reverseBridge.targetSeason
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+                                        title={`Assistir episódio correspondente (${reverseBridge.equivSpan})`}
+                                      >
+                                        <ArrowLeftRight className="h-3 w-3 text-primary" />
+                                        <span>{reverseBridge.equivSpan}</span>
+                                      </button>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      disabled={isThisDownloading}
+                                      onClick={() => handleDownloadMangaChapter(item.raw)}
+                                      title={`Baixar Capítulo ${item.number} em PDF (permite vários downloads ao mesmo tempo)`}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-accent text-foreground text-xs font-medium transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                                    >
+                                      {isThisDownloading ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      ) : (
+                                        <Download className="h-3.5 w-3.5" />
+                                      )}
+                                      <span>{isThisDownloading ? "Baixando..." : "PDF"}</span>
+                                    </button>
+
+                                    <Link
+                                      to={`/animes/${anime.id}/manga/${encodeURIComponent(item.id)}`}
+                                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                                    >
+                                      <span>Ler</span>
+                                      <ArrowRight className="h-3.5 w-3.5" />
+                                    </Link>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()
                   )}
                 </div>
 

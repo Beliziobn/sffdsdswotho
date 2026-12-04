@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useContent, useTrackInteraction, useProgress, CONTENT_LABELS } from "@/hooks/useContents";
 import { useSimilar, useBecauseYouRead } from "@/hooks/useRecommendations";
-import { formatPrice } from "@/lib/format";
 import { getOriginalPdfForBook } from "@/lib/originalPdfRegistry";
 import { downloadRealBook } from "@/lib/mediaDownloaders";
 import { notifyDownloadError, notifyDownloadSuccess } from "@/lib/downloadNotifications";
@@ -225,8 +224,8 @@ const ContentDetail = () => {
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.15 }}>
             <Card className="p-8 shadow-soft border border-border bg-card sticky top-28">
               <div className="flex items-baseline gap-1 mb-6">
-                <span className="text-2xl font-light text-foreground">{formatPrice(item.price_cents, item.currency)}</span>
-                <span className="text-xs text-muted-foreground font-light">/acesso completo</span>
+                <span className="text-2xl font-light text-foreground">100% Grátis</span>
+                <span className="text-xs text-muted-foreground font-light">· leitura online gratuita</span>
               </div>
 
               {typeof progress?.progress_percentage === "number" && progress.progress_percentage > 0 && (

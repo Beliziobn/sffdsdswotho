@@ -97,11 +97,11 @@ export interface CinemaServerOption {
 export const CINEMA_SERVERS: CinemaServerOption[] = [
   {
     id: "native",
-    name: "Player Unificado Worsco 1080p FHD (Dublado PT-BR · Legendado · Original)",
-    shortName: "Player Oficial Worsco",
-    badge: "Dublado PT-BR",
+    name: "Player Multimídia & Trailers (Áudio e Legendas)",
+    shortName: "Player Multimídia",
+    badge: "PT-BR · Legendas",
     description:
-      "Reprodutor oficial unificado em 1080p FHD com áudio original do filme/série Dublado em Português (PT-BR), Legendado e Original, com bloqueio rigoroso anti-redirecionamento.",
+      "Reprodutor multimídia integrado com trailers oficiais, fichas técnicas, sinopses e guias de episódios.",
     isFullContent: true,
     supportsSandbox: true,
   },

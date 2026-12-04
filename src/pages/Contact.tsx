@@ -39,7 +39,7 @@ const SUBJECTS = [
 const FAQS = [
   {
     q: "O acesso aos conteúdos e leitura na Wotho é gratuito?",
-    a: "Sim! Grande parte do acervo de bestsellers, artigos acadêmicos do ENEM, webtoons e notícias está disponível para leitura livre diretamente no navegador, sem necessidade de assinaturas obrigatórias.",
+    a: "Sim! Grande parte do acervo de guias analíticos, clássicos em domínio público, artigos educacionais, webtoons e notícias está disponível para leitura livre diretamente no navegador, sem necessidade de assinaturas obrigatórias.",
   },
   {
     q: "Como funciona o streaming de animes e cinema?",
@@ -47,7 +47,7 @@ const FAQS = [
   },
   {
     q: "Posso sugerir livros ou pautas para a redação?",
-    a: "Com certeza! Utilize o formulário desta página selecionando a opção 'Sugestão de Livro, Webtoon ou Anime' ou 'Pauta / Sugestão para o Portal de Notícias'. Nossa equipe editorial avalia semanalmente todas as contribuições da comunidade.",
+    a: "Com certeza! Utilize o formulário desta página selecionando a opção 'Sugestão de Livro, Webtoon ou Anime' ou 'Pauta / Sugestão para o Portal de Notícias'. Avaliamos regularmente todas as sugestões enviadas pelos leitores.",
   },
   {
     q: "A Wotho funciona em dispositivos móveis?",
@@ -88,13 +88,20 @@ export const Contact = () => {
     }
 
     setIsSubmitting(true);
+    const mailSubject = `[Wotho] ${subject}`;
+    const mailBody = `Nome: ${name.trim()}\nE-mail de resposta: ${email.trim()}\nAssunto: ${subject}\n\nMensagem:\n${message.trim()}`;
+    const mailtoHref = `mailto:memenational172@gmail.com?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}`;
 
-    // Simulate sending with natural response
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setIsSubmitted(true);
-      toast.success("Mensagem enviada com sucesso! A equipe Wotho responderá em até 24 horas.");
-    }, 700);
+    const link = document.createElement("a");
+    link.href = mailtoHref;
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    setIsSubmitting(false);
+    setIsSubmitted(true);
+    toast.success("Abrindo seu cliente de e-mail para enviar a mensagem para memenational172@gmail.com.");
   };
 
   const handleReset = () => {
@@ -120,8 +127,8 @@ export const Contact = () => {
             Fale Conosco
           </h1>
           <p className="text-sm sm:text-base text-zinc-300 font-light leading-relaxed">
-            Dúvidas, sugestões de obras, pautas jornalísticas ou parcerias editoriais. 
-            Envie sua mensagem e nossa equipe retornará prontamente.
+            Dúvidas, sugestões de obras, pautas jornalísticas ou solicitações legais.
+            Envie sua mensagem diretamente para o e-mail de contato oficial.
           </p>
         </div>
       </section>
@@ -155,10 +162,10 @@ export const Contact = () => {
                     Para todas as dúvidas e correspondências:
                   </p>
                   <a
-                    href="mailto:contato@wotho.vercel.app"
+                    href="mailto:memenational172@gmail.com"
                     className="text-xs text-primary font-medium hover:underline mt-1 inline-block"
                   >
-                    contato@wotho.vercel.app
+                    memenational172@gmail.com
                   </a>
                 </div>
               </Card>
@@ -168,13 +175,10 @@ export const Contact = () => {
                   <Clock className="h-5 w-5" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-medium text-foreground">Horário de Funcionamento</h4>
+                  <h4 className="text-sm font-medium text-foreground">Responsável &amp; Localização</h4>
                   <p className="text-xs text-muted-foreground font-light mt-0.5">
-                    Segunda a Sexta-feira: 09:00 às 18:00 (Horário de Brasília)
+                    Miguel dos Santos António — Malanje, Angola (Atendimento via e-mail em dias úteis, UTC+1)
                   </p>
-                  <span className="text-[11px] text-emerald-500 font-medium mt-1 inline-block">
-                    ● Atendimento online ativo
-                  </span>
                 </div>
               </Card>
 
@@ -203,13 +207,17 @@ export const Contact = () => {
                   <div className="w-14 h-14 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full flex items-center justify-center mx-auto">
                     <CheckCircle2 className="h-7 w-7" />
                   </div>
-                  <h3 className="text-xl font-medium text-foreground">Mensagem Enviada!</h3>
+                  <h3 className="text-xl font-medium text-foreground">Solicitação Pronta para Envio</h3>
                   <p className="text-xs text-muted-foreground font-light max-w-sm mx-auto leading-relaxed">
-                    Agradecemos pelo seu contato. Nossa equipe já recebeu sua mensagem e responderá no e-mail informado o mais rápido possível.
+                    Seu aplicativo de e-mail foi acionado com a mensagem preenchida. Caso não tenha aberto automaticamente, envie diretamente para{" "}
+                    <a href="mailto:memenational172@gmail.com" className="text-primary underline">
+                      memenational172@gmail.com
+                    </a>
+                    .
                   </p>
                   <div className="pt-4">
                     <Button onClick={handleReset} variant="outline" size="sm" className="rounded-full text-xs">
-                      Enviar outra mensagem
+                      Preparar outra mensagem
                     </Button>
                   </div>
                 </div>
@@ -346,9 +354,18 @@ export const Contact = () => {
               name: "Wotho",
               url: "https://wotho.vercel.app/",
               logo: "https://wotho.vercel.app/favicon-512x512.png",
+              founder: {
+                "@type": "Person",
+                name: "Miguel dos Santos António",
+              },
+              address: {
+                "@type": "PostalAddress",
+                addressLocality: "Malanje",
+                addressCountry: "AO",
+              },
               contactPoint: {
                 "@type": "ContactPoint",
-                email: "contato@wotho.vercel.app",
+                email: "memenational172@gmail.com",
                 contactType: "customer service",
                 availableLanguage: "Portuguese",
               },

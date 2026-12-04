@@ -1,18 +1,16 @@
 import LegalLayout from "@/components/legal/LegalLayout";
 
 const Privacy = () => (
-  <LegalLayout title="Política de Privacidade e Cookies" updatedAt="20 de novembro de 2026">
+  <LegalLayout title="Política de Privacidade e Cookies" updatedAt="4 de dezembro de 2026">
     <p>
       A <strong>Wotho</strong> (acessível em{" "}
       <a href="https://wotho.vercel.app" className="underline">
         https://wotho.vercel.app
       </a>
-      ) valoriza a transparência, a segurança da informação e a privacidade de todos os seus leitores e
+      , operada de forma independente por <strong>Miguel dos Santos António</strong> a partir de Malanje, Angola) valoriza a transparência, a segurança da informação e a privacidade de todos os seus leitores e
       visitantes. Esta Política de Privacidade descreve de forma detalhada como recolhemos, utilizamos,
       armazenamos e protegemos os seus dados pessoais, bem como o funcionamento dos cookies próprios e de
-      terceiros (incluindo o <strong>Google AdSense</strong>), em total conformidade com a Lei Geral de
-      Proteção de Dados Pessoais (LGPD – Lei n.º 13.709/2018), o Regulamento Geral sobre a Proteção de Dados
-      da União Europeia (RGPD/GDPR) e as Políticas do Programa Google AdSense.
+      terceiros (incluindo o <strong>Google AdSense</strong>), em conformidade com as normas internacionais de proteção de dados (RGPD/GDPR, LGPD) e as Políticas do Programa Google AdSense.
     </p>
 
     <h2>1. Dados que Recolhemos</h2>
@@ -163,16 +161,17 @@ const Privacy = () => (
       <li>Solicitar a anonimização, portabilidade ou eliminação integral da sua conta e histórico.</li>
     </ul>
 
-    <h2>8. Contacto do Encarregado de Proteção de Dados (DPO)</h2>
+    <h2>8. Contacto do Responsável e Encarregado de Proteção de Dados</h2>
     <p>
       Para exercer os seus direitos de privacidade, esclarecer dúvidas sobre esta Política ou comunicar
-      qualquer questão relacionada com proteção de dados, entre em contacto connosco através da página{" "}
+      qualquer questão relacionada com proteção de dados, entre em contacto com o responsável{" "}
+      <strong>Miguel dos Santos António</strong> através da página{" "}
       <a href="/contato" className="underline">
         Fale Conosco (/contato)
       </a>{" "}
-      ou diretamente pelo e-mail institucional:{" "}
-      <a href="mailto:contato@wotho.vercel.app" className="underline">
-        contato@wotho.vercel.app
+      ou diretamente pelo e-mail oficial:{" "}
+      <a href="mailto:memenational172@gmail.com" className="underline">
+        memenational172@gmail.com
       </a>
       .
     </p>

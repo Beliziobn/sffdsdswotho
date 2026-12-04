@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import Navigation from "@/components/Navigation";
 import Hero from "@/components/Hero";
 import FeaturedBooks from "@/components/FeaturedBooks";
-import Booking from "@/components/Booking";
 import Footer from "@/components/Footer";
 import NewsCard, { NewsCardSkeleton } from "@/components/NewsCard";
 import ContentSection from "@/components/ContentSection";
@@ -293,8 +292,6 @@ const Index = () => {
           </div>
         </div>
       </section>
-
-      <Booking />
       </main>
       <Footer />
     </div>

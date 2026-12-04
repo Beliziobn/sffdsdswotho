@@ -28,6 +28,7 @@ import {
   CheckCircle2,
   Layers,
   Loader2,
+  Download,
 } from "lucide-react";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
@@ -61,6 +62,7 @@ import {
   formatDownloadBytes,
   groupDownloadsIntoFolders,
   resolveDownloadFolderMetadata,
+  runConcurrentBatchDownloads,
   DownloadFolderGroup,
   UserDownloadEntry,
 } from "@/lib/downloadsStore";
@@ -166,7 +168,8 @@ const Profile = () => {
   );
   const [cachedDownloadIds, setCachedDownloadIds] = useState<Set<string>>(new Set());
   const [openingDownloadId, setOpeningDownloadId] = useState<string | null>(null);
-  const [redownloadingId, setRedownloadingId] = useState<string | null>(null);
+  const [redownloadingIds, setRedownloadingIds] = useState<string[]>([]);
+  const [isBatchRedownloading, setIsBatchRedownloading] = useState(false);
   const [viewerState, setViewerState] = useState<{
     entry: UserDownloadEntry;
     blob: Blob | null;
@@ -595,9 +598,12 @@ const Profile = () => {
     }
   };
 
-  const handleRedownloadEntry = async (entry: UserDownloadEntry) => {
-    if (redownloadingId) return;
-    setRedownloadingId(entry.id);
+  const handleRedownloadEntry = async (
+    entry: UserDownloadEntry,
+    silentToast = false
+  ) => {
+    if (redownloadingIds.includes(entry.id)) return;
+    setRedownloadingIds((prev) => (prev.includes(entry.id) ? prev : [...prev, entry.id]));
     try {
       if (entry.type === "book" || entry.type === "pdf" || entry.type === "article") {
         const matchedBook = books.find((b) => String(b.id) === String(entry.itemId));
@@ -623,7 +629,7 @@ const Profile = () => {
                 download_url: entry.downloadUrl,
               },
         });
-        notifyDownloadSuccess(newEntry);
+        if (!silentToast) notifyDownloadSuccess(newEntry);
         return;
       }
 
@@ -641,7 +647,7 @@ const Profile = () => {
             seasonNumber: seriesMatch ? parseInt(seriesMatch[2], 10) : 1,
             episodeNumber: seriesMatch ? parseInt(seriesMatch[3], 10) : 1,
           });
-          notifyDownloadSuccess(newEntry);
+          if (!silentToast) notifyDownloadSuccess(newEntry);
           return;
         }
       }
@@ -666,7 +672,7 @@ const Profile = () => {
               episode,
               dubId: `${dubCode}:${dubType}`,
             });
-            notifyDownloadSuccess(newEntry);
+            if (!silentToast) notifyDownloadSuccess(newEntry);
             return;
           }
         }
@@ -676,10 +682,12 @@ const Profile = () => {
         (entry.type === "manga" || entry.type === "webtoon" || entry.type === "cinema" || entry.type === "anime") &&
         !entry.downloadUrl
       ) {
-        toast.info("Abra a página da obra para iniciar um novo download atualizado.", {
-          duration: 5000,
-        });
-        if (entry.openHref) navigate(entry.openHref);
+        if (!silentToast) {
+          toast.info("Abra a página da obra para iniciar um novo download atualizado.", {
+            duration: 5000,
+          });
+          if (entry.openHref) navigate(entry.openHref);
+        }
         return;
       }
 
@@ -702,11 +710,47 @@ const Profile = () => {
         episodeNumber: entry.episodeNumber,
         episodeTitle: entry.episodeTitle,
       });
-      notifyDownloadSuccess(newEntry);
+      if (!silentToast) notifyDownloadSuccess(newEntry);
     } catch (err) {
-      notifyDownloadError(err, "Erro ao transferir o arquivo novamente.");
+      if (!silentToast) {
+        notifyDownloadError(err, "Erro ao transferir o arquivo novamente.");
+      } else {
+        throw err;
+      }
     } finally {
-      setRedownloadingId(null);
+      setRedownloadingIds((prev) => prev.filter((id) => id !== entry.id));
+    }
+  };
+
+  const handleBatchRedownloadFolder = async (folder: DownloadFolderGroup) => {
+    if (isBatchRedownloading || folder.entries.length === 0) return;
+    setIsBatchRedownloading(true);
+    const total = folder.entries.length;
+    const toastId = toast.loading(
+      `Baixando ${total} ${total === 1 ? "arquivo" : "arquivos"} da pasta "${folder.folderTitle}" ao mesmo tempo...`
+    );
+    let completed = 0;
+
+    try {
+      const { succeeded } = await runConcurrentBatchDownloads(
+        folder.entries,
+        async (entry) => {
+          await handleRedownloadEntry(entry, true);
+          completed++;
+          toast.loading(
+            `Baixando ${total} arquivos simultaneamente (${completed}/${total})...`,
+            { id: toastId }
+          );
+          return entry;
+        },
+        { concurrency: 3 }
+      );
+      toast.success(
+        `${succeeded.length} ${succeeded.length === 1 ? "arquivo baixado" : "arquivos baixados"} com sucesso!`,
+        { id: toastId }
+      );
+    } finally {
+      setIsBatchRedownloading(false);
     }
   };
 
@@ -1222,7 +1266,22 @@ const Profile = () => {
                       Todas as Pastas
                     </button>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activeFolder.entries.length > 1 && (
+                        <button
+                          type="button"
+                          disabled={isBatchRedownloading}
+                          onClick={() => handleBatchRedownloadFolder(activeFolder)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-black/[0.08] dark:border-white/[0.12] bg-white dark:bg-[#2C2C2E] text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-[#F5F5F7] dark:hover:bg-[#3A3A3C] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>
+                            {isBatchRedownloading
+                              ? "Baixando Todos..."
+                              : `Baixar Todos (${activeFolder.entries.length})`}
+                          </span>
+                        </button>
+                      )}
                       {activeFolder.openHref && (
                         <Link
                           to={activeFolder.openHref}
@@ -1397,7 +1456,7 @@ const Profile = () => {
                               const eMeta = resolveDownloadFolderMetadata(entry);
                               const isCached = cachedDownloadIds.has(entry.id);
                               const isOpening = openingDownloadId === entry.id;
-                              const isRedownloading = redownloadingId === entry.id;
+                              const isRedownloading = redownloadingIds.includes(entry.id);
                               const isHighlighted = highlightedDownloadId === entry.id;
                               const progressPct =
                                 entry.status === "completed"
@@ -1546,7 +1605,7 @@ const Profile = () => {
                       const eMeta = resolveDownloadFolderMetadata(entry);
                       const isCached = cachedDownloadIds.has(entry.id);
                       const isOpening = openingDownloadId === entry.id;
-                      const isRedownloading = redownloadingId === entry.id;
+                      const isRedownloading = redownloadingIds.includes(entry.id);
                       const isHighlighted = highlightedDownloadId === entry.id;
                       const isVideo = isVideoDownloadEntry(entry);
                       const progressPct =
@@ -2166,7 +2225,7 @@ const Profile = () => {
             {purchases.length > 0 && (
               <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.065] dark:border-white/[0.08] rounded-[20px] shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_rgba(0,0,0,0.025)] p-6 sm:p-7">
                 <h3 className="text-[17px] font-semibold tracking-[-0.02em] text-[#1D1D1F] dark:text-[#F5F5F7] mb-4">
-                  Livros Adquiridos
+                  Livros na Estante
                 </h3>
                 <div className="divide-y divide-black/[0.065] dark:divide-white/[0.08]">
                   {purchases.map((p) => {
@@ -2178,7 +2237,7 @@ const Profile = () => {
                             {b?.title ?? "Livro"}
                           </p>
                           <p className="text-xs text-[#6E6E73] dark:text-[#A1A1A6] truncate">
-                            {b?.author} · {p.status === "paid" ? "Liberado para leitura" : "Em processamento"}
+                            {b?.author} · Liberado para leitura gratuita
                           </p>
                         </div>
                         <Link
